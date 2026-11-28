@@ -3,7 +3,9 @@ extends BTDecorator
 
 
 ##
-## 反相器：SUCCESS 与 FAILURE 互换，RUNNING 原样返回。
+## 反相器。
+##
+## SUCCESS 与 FAILURE 互换，RUNNING 原样返回。
 ##
 
 

@@ -2,7 +2,9 @@ extends SceneTree
 
 
 ##
-## 状态机无头自检：构造两层状态机，逐条验证转移语义。
+## 状态机无头自检。
+##
+## 构造两层状态机，逐条验证转移语义。
 ## 运行：godot --headless --path . --script res://tests/fsm_selftest.gd
 ##
 

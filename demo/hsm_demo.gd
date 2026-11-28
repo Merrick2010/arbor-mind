@@ -2,7 +2,9 @@ extends Node2D
 
 
 ##
-## 两层状态机演示：Player{Locomotion{Idle, Move, Air}, Combat{None, Attack}}。
+## 两层状态机演示。
+##
+## 树形为 Player{Locomotion{Idle, Move, Air}, Combat{None, Attack}}。
 ## 覆盖兄弟转移、绝对路径与向上移交三种写法。
 ##
 

@@ -4,6 +4,7 @@ extends EditorPlugin
 
 ##
 ## ArborMind 编辑器插件入口。
+##
 ## 目前只保留生命周期骨架，状态机与行为树的编辑器集成在后续版本接入。
 ##
 

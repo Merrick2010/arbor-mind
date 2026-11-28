@@ -4,6 +4,7 @@ extends Resource
 
 ##
 ## 状态机与行为树共用的数据容器。
+##
 ## 键用 "/" 分隔层级，"player/hp" 等价于 board_content["player"]["hp"]。
 ##
 

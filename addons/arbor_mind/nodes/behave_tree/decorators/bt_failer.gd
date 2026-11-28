@@ -3,7 +3,9 @@ extends BTDecorator
 
 
 ##
-## 失败器：无论子节点成功与否都返回 FAILURE，RUNNING 原样返回。
+## 失败器。
+##
+## 无论子节点成功与否都返回 FAILURE，RUNNING 原样返回。
 ## 常用于「这一支必须失败」的兜底分支。
 ##
 

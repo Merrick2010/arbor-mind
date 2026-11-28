@@ -4,9 +4,10 @@ extends BTNode
 
 
 ##
-## 组合节点基类：按顺序驱动子节点，用 reactive 一个开关表达两套语义。
-## reactive 关闭时记住续跑位置，等价于经典 Sequence/Selector；
-## reactive 打开时每帧从头评估，等价于带守卫的响应式版本。
+## 组合节点基类。
+##
+## 按顺序驱动子节点，用 reactive 一个开关表达两套语义：
+## 关闭时记住续跑位置，等价于经典 Sequence/Selector；打开时每帧从头评估，等价于带守卫的响应式版本。
 ##
 
 

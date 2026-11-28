@@ -4,8 +4,9 @@ extends BTNode
 
 
 ##
-## 动作叶子基类：定义角色要执行的具体任务。
-## 任务需要跨帧时返回 RUNNING，完成时返回 SUCCESS 或 FAILURE。
+## 动作叶子基类。
+##
+## 定义角色要执行的具体任务：需要跨帧时返回 RUNNING，完成时返回 SUCCESS 或 FAILURE。
 ##
 
 
