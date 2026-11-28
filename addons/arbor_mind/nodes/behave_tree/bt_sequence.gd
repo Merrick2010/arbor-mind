@@ -1,0 +1,18 @@
+class_name BTSequence
+extends BTComposite
+
+
+##
+## 顺序节点：子节点依次成功才算成功，任一失败立即失败并重置续跑位置。
+## 关闭 reactive 时是经典 Sequence（记住跑到哪）；打开时每帧从头评估。
+##
+
+
+## 子节点失败即收尾。
+func _stop_status() -> BTNode.Status:
+	return BTNode.Status.FAILURE
+
+
+## 全部子节点成功时收尾。
+func _completed_status() -> BTNode.Status:
+	return BTNode.Status.SUCCESS
