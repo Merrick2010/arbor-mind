@@ -1,0 +1,49 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://demo/bt_demo/bt_demo.gd" id="1_demo"]
+[ext_resource type="Script" path="res://addons/arbor_mind/nodes/behave_tree/behavior_tree.gd" id="2_tree"]
+[ext_resource type="Script" path="res://addons/arbor_mind/nodes/behave_tree/bt_selector.gd" id="3_selector"]
+[ext_resource type="Script" path="res://addons/arbor_mind/nodes/behave_tree/bt_sequence.gd" id="4_sequence"]
+[ext_resource type="Script" path="res://addons/arbor_mind/nodes/behave_tree/bt_condition.gd" id="5_condition"]
+[ext_resource type="Script" path="res://demo/bt_demo/bt_demo_chase_action.gd" id="6_chase"]
+[ext_resource type="Script" path="res://demo/bt_demo/bt_demo_patrol_action.gd" id="7_patrol"]
+
+[node name="BTDemo" type="Node2D"]
+script = ExtResource("1_demo")
+
+[node name="Actor" type="Node2D" parent="."]
+position = Vector2(640, 480)
+
+[node name="Body" type="Polygon2D" parent="Actor"]
+color = Color(0.35, 0.7, 1, 1)
+polygon = PackedVector2Array(-24, -24, 24, -24, 24, 24, -24, 24)
+
+[node name="Tree" type="Node" parent="." node_paths=PackedStringArray("actor")]
+script = ExtResource("2_tree")
+actor = NodePath("../Actor")
+tick_rate = 10.0
+
+[node name="Root" type="Node" parent="Tree"]
+script = ExtResource("3_selector")
+reactive = true
+
+[node name="Chase" type="Node" parent="Tree/Root"]
+script = ExtResource("4_sequence")
+reactive = true
+
+[node name="HasTarget" type="Node" parent="Tree/Root/Chase"]
+script = ExtResource("5_condition")
+expression = "blackboard.get_value(\"has_target\", false)"
+
+[node name="ChaseAction" type="Node" parent="Tree/Root/Chase"]
+script = ExtResource("6_chase")
+
+[node name="Patrol" type="Node" parent="Tree/Root"]
+script = ExtResource("7_patrol")
+
+[node name="HUD" type="Label" parent="."]
+offset_left = 24.0
+offset_top = 16.0
+offset_right = 460.0
+offset_bottom = 96.0
+text = "状态：-"
