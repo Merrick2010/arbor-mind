@@ -1,0 +1,146 @@
+extends SceneTree
+
+
+##
+## 状态机无头自检：构造两层状态机，逐条验证转移语义。
+## 运行：godot --headless --path . --script res://tests/fsm_selftest.gd
+##
+
+
+## 通过的断言数。
+var _passed: int = 0
+
+## 失败的断言数。
+var _failed: int = 0
+
+## 被拒绝的转移目标。
+var _rejected: Array[StringName] = []
+
+
+func _initialize() -> void:
+	var machine := _build_machine()
+	machine.auto_start = false
+	root.add_child(machine)
+	machine.set_process(false)
+	machine.set_physics_process(false)
+	machine.transition_rejected.connect(_on_rejected)
+	_check_flow(machine)
+	print("---- %d passed, %d failed ----" % [_passed, _failed])
+	quit(0 if _failed == 0 else 1)
+
+
+func _check_flow(machine: SMStateMachine) -> void:
+	machine.start()
+	_assert_equal(machine.get_active_path(), "/Player/Locomotion/Idle", "启动进入初始路径")
+	var idle := machine.get_active_leaf() as ProbeState
+	_assert_equal(idle.enter_count, 1, "初始状态只 enter 一次")
+	idle.request_transition(&"Move")
+	machine.flush_transitions()
+	_assert_equal(machine.get_active_path(), "/Player/Locomotion/Move", "兄弟转移生效")
+	_assert_equal(idle.exit_count, 1, "离开 Idle 触发 exit")
+	var moving := machine.get_active_leaf() as ProbeState
+	_assert_equal(moving.enter_count, 1, "Move 只 enter 一次")
+	moving.request_transition(&"/Combat/Attack")
+	machine.flush_transitions()
+	_assert_equal(machine.get_active_path(), "/Player/Combat/Attack", "绝对路径跨状态机")
+	_assert_equal(moving.exit_count, 1, "离开 Move 触发 exit")
+	machine.get_active_leaf().request_transition(&"^")
+	machine.flush_transitions()
+	_assert_equal(machine.get_active_path(), "/Player/Locomotion/Idle", "向上移交给父机")
+	_assert_equal(idle.enter_count, 2, "回到 Idle 再次 enter")
+	machine.request_transition(&"Nope")
+	machine.flush_transitions()
+	_assert_equal(machine.get_active_path(), "/Player/Locomotion/Idle", "未知目标不改变状态")
+	_assert_equal(_rejected.size(), 1, "未知目标触发 transition_rejected")
+	_assert_true(machine.is_in(&"/Locomotion"), "is_in 支持绝对路径")
+	_assert_true(machine.is_in(&"Locomotion/Idle"), "is_in 支持相对路径")
+	machine.advance(0.016)
+	_assert_equal(idle.tick_count, 1, "链式 tick 到达叶子")
+	idle.consumed_event = &"ping"
+	_assert_true(machine.send_event(&"ping"), "事件自下而上被叶子消费")
+
+
+func _build_machine() -> SMStateMachine:
+	var player_root := SMStateMachine.new()
+	player_root.name = "Player"
+	player_root.auto_start = false
+
+	var locomotion := SMStateMachine.new()
+	locomotion.name = "Locomotion"
+	locomotion.is_initial = true
+	_add_probe(locomotion, &"Idle", true)
+	_add_probe(locomotion, &"Move", false)
+	_add_probe(locomotion, &"Air", false)
+	player_root.add_child(locomotion)
+
+	var combat := SMStateMachine.new()
+	combat.name = "Combat"
+	_add_probe(combat, &"None", true)
+	_add_probe(combat, &"Attack", false)
+	player_root.add_child(combat)
+	return player_root
+
+
+func _add_probe(machine: SMStateMachine, state_name: StringName, initial: bool) -> ProbeState:
+	var state := ProbeState.new()
+	state.name = String(state_name)
+	state.is_initial = initial
+	machine.add_child(state)
+	return state
+
+
+func _assert_true(condition: bool, message: String) -> void:
+	if condition:
+		_passed += 1
+		print("PASS: " + message)
+		return
+	_failed += 1
+	print("FAIL: " + message)
+
+
+func _assert_equal(actual: Variant, expected: Variant, message: String) -> void:
+	if actual == expected:
+		_passed += 1
+		print("PASS: " + message)
+		return
+	_failed += 1
+	print("FAIL: %s（期望 %s，实际 %s）" % [message, expected, actual])
+
+
+func _on_rejected(target: StringName, message: String) -> void:
+	_rejected.append(target)
+	print("REJECT: %s (%s)" % [target, message])
+
+
+##
+## 探针状态：只记录 enter/exit/tick 次数，用于断言切换语义。
+##
+
+class ProbeState extends SMState:
+	## 进入次数。
+	var enter_count: int = 0
+
+	## 退出次数。
+	var exit_count: int = 0
+
+	## 逻辑帧次数。
+	var tick_count: int = 0
+
+	## 会被本状态消费的事件名。
+	var consumed_event: StringName = &""
+
+
+	func enter(_from: SMState, _payload: Variant) -> void:
+		enter_count += 1
+
+
+	func exit(_to: SMState, _reason: StringName) -> void:
+		exit_count += 1
+
+
+	func tick(_delta: float) -> void:
+		tick_count += 1
+
+
+	func handle_event(event: StringName, _payload: Variant) -> bool:
+		return event == consumed_event
