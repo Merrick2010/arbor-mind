@@ -80,6 +80,21 @@ func start() -> void:
 	_switch_to(self, initial, &"start", null)
 
 
+## 立即退出当前激活链，回到未启动状态；之后可以再次 start。
+func stop() -> void:
+	if _active == null:
+		return
+	var chain := _active_chain(self)
+	# 从最深的状态开始退出，保证子状态先于父状态收尾。
+	for index in range(chain.size() - 1, 0, -1):
+		var state := chain[index]
+		state.exit(null, &"stop")
+		if state is StateMachine:
+			(state as StateMachine)._active = null
+	_active = null
+	_pending.clear()
+
+
 ## 执行一次逻辑帧：链式 tick，随后执行排队中的转移。
 func advance(delta: float) -> void:
 	_transitions_this_frame = 0
