@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_check_machine()
 	_check_tree()
 	_check_panel()
+	_check_pause_step_eval()
 	print("---- %d passed, %d failed ----" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -163,6 +164,83 @@ func _check_panel() -> void:
 	panel.queue_free()
 
 
+func _check_pause_step_eval() -> void:
+	var tree := BehaviorTree.new()
+	tree.name = "StepTree"
+	tree.tick_rate = 10.0
+	var sequence := BTSequence.new()
+	sequence.name = "Root"
+	var condition := ProbeCondition.new()
+	condition.name = "Always"
+	var action := ProbeAction.new()
+	action.name = "Act"
+	action.result = BTNode.Status.RUNNING
+	sequence.add_child(condition)
+	sequence.add_child(action)
+	tree.add_child(sequence)
+	root.add_child(tree)
+	tree.set_process(false)
+	tree.get_blackboard().set_value("hp", 7)
+
+	var ack := ArborMindDebug.apply_command(root, {
+		"op": "set_paused",
+		"instance_id": tree.get_instance_id(),
+		"paused": true,
+	})
+	_assert_true(bool(ack.get("ok", false)), "暂停行为树返回成功")
+	_assert_true(not tree.enabled, "暂停后行为树不再自动推进")
+
+	ack = ArborMindDebug.apply_command(root, {"op": "step", "instance_id": tree.get_instance_id()})
+	_assert_true(bool(ack.get("ok", false)), "单步返回成功")
+	_assert_equal(action.runs, 1, "单步推进了一次 tick")
+	ArborMindDebug.apply_command(root, {"op": "step", "instance_id": tree.get_instance_id()})
+	_assert_equal(action.runs, 2, "再次单步推进第二次 tick")
+
+	ack = ArborMindDebug.apply_command(root, {
+		"op": "eval",
+		"instance_id": tree.get_instance_id(),
+		"code": "blackboard.get_value(\"hp\")",
+	})
+	_assert_true(bool(ack.get("ok", false)), "求值表达式返回成功")
+	_assert_equal(ack.get("value"), 7, "求值读到黑板里的值")
+	_assert_equal(String(ack.get("type", "")), "int", "求值结果带类型名")
+
+	ack = ArborMindDebug.apply_command(root, {
+		"op": "eval",
+		"instance_id": tree.get_instance_id(),
+		"code": "1 +",
+	})
+	_assert_true(not bool(ack.get("ok", true)), "语法错误返回失败")
+
+	var machine := _build_machine()
+	machine.auto_start = false
+	root.add_child(machine)
+	machine.set_blackboard(Blackboard.new())
+	machine.start()
+
+	ack = ArborMindDebug.apply_command(root, {"op": "step", "instance_id": machine.get_instance_id()})
+	_assert_true(bool(ack.get("ok", false)), "状态机单步返回成功")
+	var idle := machine.get_active_leaf() as ProbeState
+	_assert_equal(idle.tick_count, 1, "状态机单步触发一次 tick")
+
+	ack = ArborMindDebug.apply_command(root, {
+		"op": "eval",
+		"instance_id": machine.get_instance_id(),
+		"code": "leaf.state_id",
+	})
+	_assert_equal(String(ack.get("value")), "Idle", "求值能拿到当前叶子状态")
+
+	ack = ArborMindDebug.apply_command(root, {
+		"op": "set_paused",
+		"instance_id": machine.get_instance_id(),
+		"paused": true,
+	})
+	_assert_true(not machine.is_processing(), "暂停后状态机不再自动推进")
+
+	tree.queue_free()
+	machine.queue_free()
+
+
 func _find_instance(snapshot: Dictionary, kind: String) -> Dictionary:
 	var instances: Array = snapshot.get("instances", [])
 	for instance in instances:
@@ -221,9 +299,14 @@ func _assert_equal(actual: Variant, expected: Variant, message: String) -> void:
 	print("FAIL: %s（期望 %s，实际 %s）" % [message, expected, actual])
 
 
-## 自检用的空状态。
+## 自检用的空状态，记录 tick 次数。
 class ProbeState extends SMState:
-	pass
+	## tick 次数。
+	var tick_count: int = 0
+
+
+	func tick(_delta: float) -> void:
+		tick_count += 1
 
 
 ## 自检用的条件节点，直接返回固定结果。
@@ -241,6 +324,10 @@ class ProbeAction extends BTAction:
 	## 返回值。
 	var result: BTNode.Status = BTNode.Status.RUNNING
 
+	## tick 次数。
+	var runs: int = 0
+
 
 	func tick(_delta: float) -> BTNode.Status:
+		runs += 1
 		return result
