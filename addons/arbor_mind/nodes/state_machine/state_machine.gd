@@ -68,11 +68,11 @@ func start() -> void:
 	if _children_by_id.is_empty():
 		_collect_children()
 	if _active != null:
-		push_warning("StateMachine: %s 已启动，忽略重复的 start()" % get_path())
+		push_warning("StateMachine: %s 已启动，忽略重复的 start()" % get_state_path())
 		return
 	var initial := get_initial_child()
 	if initial == null:
-		push_error("StateMachine: %s 没有可用的初始子状态" % get_path())
+		push_error("StateMachine: %s 没有可用的初始子状态" % get_state_path())
 		return
 	_switch_to(self, initial, &"start", null)
 
@@ -117,7 +117,7 @@ func get_active_path() -> String:
 	var leaf := get_active_leaf()
 	if leaf == null:
 		return ""
-	return leaf.get_path()
+	return leaf.get_state_path()
 
 
 ## 按标识返回直接子状态，不存在时返回 null。
@@ -138,7 +138,7 @@ func get_initial_child() -> SMState:
 		if first == null:
 			first = state
 	if first != null:
-		push_warning("StateMachine: %s 没有 is_initial 的子状态，回退到第一个" % get_path())
+		push_warning("StateMachine: %s 没有 is_initial 的子状态，回退到第一个" % get_state_path())
 	return first
 
 
@@ -161,7 +161,7 @@ func is_in(path: StringName) -> bool:
 	if leaf == null:
 		return false
 	var wanted := _absolute_path(String(path))
-	var current := leaf.get_path()
+	var current := leaf.get_state_path()
 	return current == wanted or current.begins_with(wanted + "/")
 
 
@@ -194,7 +194,7 @@ func _collect_children() -> void:
 		var state := child as SMState
 		var id := state.get_state_id()
 		if _children_by_id.has(id):
-			push_error("StateMachine: %s 下存在重复的 state_id：%s" % [get_path(), id])
+			push_error("StateMachine: %s 下存在重复的 state_id：%s" % [get_state_path(), id])
 			continue
 		state._machine = self
 		state._blackboard = _blackboard
@@ -351,9 +351,9 @@ func _reject(target: StringName, message: String) -> void:
 
 
 func _absolute_path(path: String) -> String:
-	var root_path := get_root_machine().get_path()
+	var root_path := get_root_machine().get_state_path()
 	if path.begins_with("/"):
 		if path == root_path or path.begins_with(root_path + "/"):
 			return path
 		return root_path + path
-	return get_path() + "/" + path
+	return get_state_path() + "/" + path

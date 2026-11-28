@@ -20,11 +20,11 @@ var _elapsed: float = 0.0
 
 func enter(from: SMState, _payload: Variant) -> void:
 	_elapsed = 0.0
-	print("[enter] %s  (from %s)" % [get_path(), _describe(from)])
+	print("[enter] %s  (from %s)" % [get_state_path(), _describe(from)])
 
 
 func exit(to: SMState, _reason: StringName) -> void:
-	print("[exit ] %s  -> %s" % [get_path(), _describe(to)])
+	print("[exit ] %s  -> %s" % [get_state_path(), _describe(to)])
 
 
 func tick(delta: float) -> void:

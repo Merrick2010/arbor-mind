@@ -36,7 +36,7 @@ func get_machine() -> StateMachine:
 
 
 ## 返回从根状态机到本状态的逻辑路径，例如 /Player/Locomotion/Idle。
-func get_path() -> String:
+func get_state_path() -> String:
 	var segments: PackedStringArray = []
 	var cursor: SMState = self
 	while cursor != null:
@@ -55,7 +55,7 @@ func get_blackboard() -> Blackboard:
 ## 请求只入队，由根状态机在本次 tick 末尾统一执行。
 func request_transition(target: StringName, payload: Variant = null) -> void:
 	if _machine == null:
-		push_error("SMState: 状态 %s 不属于任何状态机，无法转移" % get_path())
+		push_error("SMState: 状态 %s 不属于任何状态机，无法转移" % get_state_path())
 		return
 	_machine.request_transition(target, payload)
 
