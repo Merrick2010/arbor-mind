@@ -22,6 +22,7 @@ func set_value(path: String, value: Variant) -> void:
 	if keys.is_empty():
 		push_error("Blackboard: 写入路径为空")
 		return
+	# 先逐层下钻并补齐缺失的字典，最后再写叶子键。
 	var cursor: Dictionary = board_content
 	for index in range(keys.size() - 1):
 		var key := keys[index]
@@ -33,6 +34,7 @@ func set_value(path: String, value: Variant) -> void:
 
 ## 读取一个值；路径不存在时返回 default_value。
 func get_value(path: String, default_value: Variant = null) -> Variant:
+	# 任意一层不是字典或缺少键，都视为路径不存在。
 	var cursor: Variant = board_content
 	for key in path.split("/", false):
 		if not cursor is Dictionary or not (cursor as Dictionary).has(key):

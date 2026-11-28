@@ -37,6 +37,7 @@ func get_machine() -> StateMachine:
 
 ## 返回从根状态机到本状态的逻辑路径，例如 /Player/Locomotion/Idle。
 func get_state_path() -> String:
+	# 沿 _machine 链向上收集，根状态的 _machine 为 null，循环自然终止。
 	var segments: PackedStringArray = []
 	var cursor: SMState = self
 	while cursor != null:

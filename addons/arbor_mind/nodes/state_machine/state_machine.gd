@@ -37,6 +37,7 @@ var _transitions_this_frame: int = 0
 
 func _ready() -> void:
 	_collect_children()
+	# 嵌套状态机只负责收集子状态，tick 统一由根机向下驱动。
 	if get_parent() is StateMachine:
 		set_process(false)
 		set_physics_process(false)
@@ -55,6 +56,7 @@ func _physics_process(delta: float) -> void:
 
 ## 覆写基类：把请求统一投递到根状态机的队列。
 func request_transition(target: StringName, payload: Variant = null) -> void:
+	# 请求只入队，真正的切换由驱动方在本帧末尾统一执行。
 	var root := get_root_machine()
 	root._pending.append({
 		"origin": self,
@@ -65,6 +67,7 @@ func request_transition(target: StringName, payload: Variant = null) -> void:
 
 ## 启动状态机，进入初始子状态。
 func start() -> void:
+	# 纯代码搭树时 _ready 可能尚未触发，这里按需收集一次。
 	if _children_by_id.is_empty():
 		_collect_children()
 	if _active != null:
@@ -80,6 +83,7 @@ func start() -> void:
 ## 执行一次逻辑帧：链式 tick，随后执行排队中的转移。
 func advance(delta: float) -> void:
 	_transitions_this_frame = 0
+	# 先 tick 再执行转移，本次 tick 看到的仍是转移前的状态。
 	_tick_chain(delta, true)
 	_flush_pending()
 
@@ -103,6 +107,7 @@ func get_active_state() -> SMState:
 
 ## 返回当前激活路径最末端的叶子状态；未启动时为 null。
 func get_active_leaf() -> SMState:
+	# 沿激活链一路向下，直到当前节点不再是状态机为止。
 	var cursor: SMState = _active
 	while cursor != null and cursor is StateMachine:
 		var next_state: SMState = (cursor as StateMachine)._active
@@ -160,6 +165,7 @@ func is_in(path: StringName) -> bool:
 	var leaf := get_active_leaf()
 	if leaf == null:
 		return false
+	# 前缀匹配：&/Locomotion 也能命中 /Player/Locomotion/Idle。
 	var wanted := _absolute_path(String(path))
 	var current := leaf.get_state_path()
 	return current == wanted or current.begins_with(wanted + "/")
@@ -167,6 +173,7 @@ func is_in(path: StringName) -> bool:
 
 ## 自下而上分发事件，任一状态消费即停止，并返回是否被消费。
 func send_event(event: StringName, payload: Variant = null) -> bool:
+	# 从叶子往根冒泡，第一个消费事件的状态终止传播。
 	var chain := _active_chain(self)
 	for index in range(chain.size() - 1, -1, -1):
 		if chain[index].handle_event(event, payload):
@@ -187,6 +194,7 @@ func set_blackboard(value: Blackboard) -> void:
 
 
 func _collect_children() -> void:
+	# 递归收集，让每个子状态都能拿到所属机器与黑板。
 	_children_by_id.clear()
 	for child in get_children():
 		if not child is SMState:
@@ -204,6 +212,7 @@ func _collect_children() -> void:
 
 
 func _tick_chain(delta: float, is_logic: bool) -> void:
+	# 父状态先 tick，便于在子状态之前做导航、转向这类整机级处理。
 	for state in _active_chain(self):
 		if is_logic:
 			state.tick(delta)
@@ -212,6 +221,7 @@ func _tick_chain(delta: float, is_logic: bool) -> void:
 
 
 func _active_chain(machine: StateMachine) -> Array[SMState]:
+	# 返回 [驱动方, 直接子状态, ... , 叶子] 的完整激活链。
 	var chain: Array[SMState] = [machine]
 	var cursor: SMState = machine._active
 	while cursor != null:
@@ -224,6 +234,7 @@ func _active_chain(machine: StateMachine) -> Array[SMState]:
 
 
 func _enter_chain(host: StateMachine, node: SMState) -> Array[SMState]:
+	# 先沿 _machine 向上收齐到 host 的直接子状态，再向下补到初始叶子。
 	var upward: Array[SMState] = []
 	var cursor: SMState = node
 	while cursor != null and cursor != host:
@@ -245,6 +256,7 @@ func _enter_chain(host: StateMachine, node: SMState) -> Array[SMState]:
 
 
 func _flush_pending() -> void:
+	# 同帧内 tick 新产生的请求也在这里执行，直到队列为空或达到上限。
 	while not _pending.is_empty():
 		if _transitions_this_frame >= max_transitions_per_frame:
 			push_warning("StateMachine: 单帧转移超过 %d 次，丢弃剩余请求" % max_transitions_per_frame)
@@ -256,6 +268,7 @@ func _flush_pending() -> void:
 
 
 func _execute(origin: StateMachine, target: StringName, payload: Variant) -> void:
+	# 四种写法："^" 交还父机，"/a/b" 绝对路径，"a/b" 相对路径，单名逐级冒泡。
 	if target == &"^":
 		_execute_up(origin, target, payload)
 		return
@@ -303,6 +316,7 @@ func _execute_up(origin: StateMachine, target: StringName, payload: Variant) -> 
 func _descend(machine: StateMachine, segments: PackedStringArray) -> SMState:
 	if segments.is_empty():
 		return null
+	# 逐级下钻，中间层级必须是状态机，否则路径无效。
 	var cursor := machine.get_child_state(StringName(segments[0]))
 	for index in range(1, segments.size()):
 		if cursor == null or not cursor is StateMachine:
@@ -318,11 +332,13 @@ func _switch_to(host: StateMachine, node: SMState, reason: StringName, payload: 
 	for index in range(1, old_chain.size()):
 		old_branch.append(old_chain[index])
 	var new_branch := _enter_chain(host, node)
+	# 公共前缀表示新旧路径共用的祖先，这部分既不退出也不重新进入。
 	var common := 0
 	while common < old_branch.size() and common < new_branch.size():
 		if old_branch[common] != new_branch[common]:
 			break
 		common += 1
+	# 从最深的旧状态往上 exit，保证子状态先于父状态退出。
 	for index in range(old_branch.size() - 1, common - 1, -1):
 		var leaving: SMState = old_branch[index]
 		var to_state: SMState = null
@@ -336,6 +352,7 @@ func _switch_to(host: StateMachine, node: SMState, reason: StringName, payload: 
 		var holder: SMState = new_branch[index]
 		if holder is StateMachine:
 			(holder as StateMachine)._active = new_branch[index + 1]
+	# 再从上往下 enter，保证父状态先于子状态进入。
 	for index in range(common, new_branch.size()):
 		var entering: SMState = new_branch[index]
 		var enter_from: SMState = null
@@ -351,6 +368,7 @@ func _reject(target: StringName, message: String) -> void:
 
 
 func _absolute_path(path: String) -> String:
+	# 绝对路径按根机解释，相对路径按本机解释，子机内部可以只写短路径。
 	var root_path := get_root_machine().get_state_path()
 	if path.begins_with("/"):
 		if path == root_path or path.begins_with(root_path + "/"):

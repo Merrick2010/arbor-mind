@@ -24,6 +24,7 @@ var _last_change: String = ""
 
 
 func _ready() -> void:
+	# 先搭好整棵树再入树，子状态在 _ready 里就能一次收集完成。
 	_player = _create_player()
 	_hud = _create_hud()
 	_machine = _build_machine()
@@ -57,6 +58,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _toggle_air() -> void:
+	# 只在 Locomotion 分支内切跳跃，攻击状态下按空格应被忽略。
 	if not _machine.is_in(&"/Locomotion"):
 		return
 	var leaf := _machine.get_active_leaf()
@@ -71,6 +73,7 @@ func _toggle_air() -> void:
 func _move_player(delta: float) -> void:
 	if _machine == null:
 		return
+	# 方块位移由激活状态决定，状态机本身不关心表现。
 	var leaf := _machine.get_active_leaf()
 	if leaf == null or leaf.get_state_id() != &"Move":
 		return

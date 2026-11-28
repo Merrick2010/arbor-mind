@@ -30,6 +30,7 @@ func _initialize() -> void:
 
 
 func _check_flow(machine: StateMachine) -> void:
+	# 1. 启动：应落在第一层初始机的初始状态上。
 	machine.start()
 	_assert_equal(machine.get_active_path(), "/Player/Locomotion/Idle", "启动进入初始路径")
 	var idle := machine.get_active_leaf() as ProbeState
@@ -40,20 +41,24 @@ func _check_flow(machine: StateMachine) -> void:
 	_assert_equal(idle.exit_count, 1, "离开 Idle 触发 exit")
 	var moving := machine.get_active_leaf() as ProbeState
 	_assert_equal(moving.enter_count, 1, "Move 只 enter 一次")
+	# 2. 跨机绝对路径：一次切换跨过 Locomotion 与 Combat 两台子机。
 	moving.request_transition(&"/Combat/Attack")
 	machine.flush_transitions()
 	_assert_equal(machine.get_active_path(), "/Player/Combat/Attack", "绝对路径跨状态机")
 	_assert_equal(moving.exit_count, 1, "离开 Move 触发 exit")
+	# 3. 向上移交：Attack 交给 Combat，Combat 再交给根机，最终回到 Idle。
 	machine.get_active_leaf().request_transition(&"^")
 	machine.flush_transitions()
 	_assert_equal(machine.get_active_path(), "/Player/Locomotion/Idle", "向上移交给父机")
 	_assert_equal(idle.enter_count, 2, "回到 Idle 再次 enter")
+	# 4. 无法解析的目标只发出拒绝信号，不改变当前状态。
 	machine.request_transition(&"Nope")
 	machine.flush_transitions()
 	_assert_equal(machine.get_active_path(), "/Player/Locomotion/Idle", "未知目标不改变状态")
 	_assert_equal(_rejected.size(), 1, "未知目标触发 transition_rejected")
 	_assert_true(machine.is_in(&"/Locomotion"), "is_in 支持绝对路径")
 	_assert_true(machine.is_in(&"Locomotion/Idle"), "is_in 支持相对路径")
+	# 5. 链式 tick 与事件冒泡。
 	machine.advance(0.016)
 	_assert_equal(idle.tick_count, 1, "链式 tick 到达叶子")
 	idle.consumed_event = &"ping"

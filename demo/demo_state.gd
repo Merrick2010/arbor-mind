@@ -31,6 +31,7 @@ func tick(delta: float) -> void:
 	if auto_exit_after <= 0.0 or auto_exit_target == &"":
 		return
 	_elapsed += delta
+	# 到点后交还控制权，具体切到哪个状态由目标路径决定。
 	if _elapsed >= auto_exit_after:
 		_elapsed = 0.0
 		request_transition(auto_exit_target)
