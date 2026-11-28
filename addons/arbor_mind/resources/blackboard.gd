@@ -1,0 +1,73 @@
+class_name Blackboard
+extends Resource
+
+
+##
+## 状态机与行为树共用的数据容器。
+## 键用 "/" 分隔层级，"player/hp" 等价于 board_content["player"]["hp"]。
+##
+
+
+## 底层数据，按嵌套字典组织。
+var board_content: Dictionary = {}
+
+
+func _init(initial_content: Dictionary = {}) -> void:
+	board_content = initial_content
+
+
+## 写入一个值；路径上缺失的层级会自动创建。
+func set_value(path: String, value: Variant) -> void:
+	var keys := path.split("/", false)
+	if keys.is_empty():
+		push_error("Blackboard: 写入路径为空")
+		return
+	var cursor: Dictionary = board_content
+	for index in range(keys.size() - 1):
+		var key := keys[index]
+		if not cursor.has(key) or not cursor[key] is Dictionary:
+			cursor[key] = {}
+		cursor = cursor[key]
+	cursor[keys[keys.size() - 1]] = value
+
+
+## 读取一个值；路径不存在时返回 default_value。
+func get_value(path: String, default_value: Variant = null) -> Variant:
+	var cursor: Variant = board_content
+	for key in path.split("/", false):
+		if not cursor is Dictionary or not (cursor as Dictionary).has(key):
+			return default_value
+		cursor = (cursor as Dictionary)[key]
+	return cursor
+
+
+## 判断路径是否存在。
+func has_value(path: String) -> bool:
+	var keys := path.split("/", false)
+	if keys.is_empty():
+		return false
+	var cursor: Variant = board_content
+	for key in keys:
+		if not cursor is Dictionary or not (cursor as Dictionary).has(key):
+			return false
+		cursor = (cursor as Dictionary)[key]
+	return true
+
+
+## 删除一个值；路径不存在时静默返回。
+func erase_value(path: String) -> void:
+	var keys := path.split("/", false)
+	if keys.is_empty():
+		return
+	var cursor: Dictionary = board_content
+	for index in range(keys.size() - 1):
+		var key := keys[index]
+		if not cursor.has(key) or not cursor[key] is Dictionary:
+			return
+		cursor = cursor[key]
+	cursor.erase(keys[keys.size() - 1])
+
+
+## 清空全部数据。
+func clear_all() -> void:
+	board_content.clear()
