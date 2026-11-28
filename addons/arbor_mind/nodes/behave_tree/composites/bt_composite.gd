@@ -43,7 +43,7 @@ func tick(delta: float) -> BTNode.Status:
 		index = _running_index if _running_index >= 0 else _cursor
 	_running_index = -1
 	while index < children.size():
-		var status := children[index].tick(delta)
+		var status := children[index]._tick_tracked(delta)
 		if status == BTNode.Status.RUNNING:
 			_interrupt_stale(children, previous_running, index)
 			_running_index = index

@@ -38,6 +38,8 @@ var _transitions_this_frame: int = 0
 
 
 func _ready() -> void:
+	# 调试器连接时才创建上报中枢，正式包里这一次调用会立刻返回。
+	ArborMindDebug.ensure_runtime()
 	_collect_children()
 	# 嵌套状态机只负责收集子状态，tick 统一由根机向下驱动。
 	if get_parent() is StateMachine:
@@ -146,6 +148,14 @@ func get_active_path() -> String:
 func get_child_state(id: StringName) -> SMState:
 	var state: SMState = _children_by_id.get(id)
 	return state
+
+
+## 返回所有直接子状态；顺序取决于字典遍历，调试与遍历场景使用。
+func get_child_states() -> Array[SMState]:
+	var states: Array[SMState] = []
+	for state in _children_by_id.values():
+		states.append(state)
+	return states
 
 
 ## 返回初始子状态：优先 is_initial，其次回退到第一个子状态。

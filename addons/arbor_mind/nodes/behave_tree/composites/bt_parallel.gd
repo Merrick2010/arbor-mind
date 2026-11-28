@@ -22,7 +22,7 @@ func tick(delta: float) -> BTNode.Status:
 	var successes := 0
 	var running := 0
 	for child in children:
-		var status := child.tick(delta)
+		var status := child._tick_tracked(delta)
 		if status == BTNode.Status.FAILURE:
 			_interrupt_others(children, child)
 			return BTNode.Status.FAILURE

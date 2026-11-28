@@ -14,7 +14,7 @@ func tick(delta: float) -> BTNode.Status:
 	var child := get_child_node()
 	if child == null:
 		return BTNode.Status.FAILURE
-	var status := child.tick(delta)
+	var status := child._tick_tracked(delta)
 	if status == BTNode.Status.SUCCESS:
 		return BTNode.Status.FAILURE
 	if status == BTNode.Status.FAILURE:

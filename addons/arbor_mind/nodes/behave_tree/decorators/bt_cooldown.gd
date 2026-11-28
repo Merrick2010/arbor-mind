@@ -32,7 +32,7 @@ func tick(delta: float) -> BTNode.Status:
 	if _remaining > 0.0:
 		_remaining -= delta
 		return BTNode.Status.FAILURE
-	var status := child.tick(delta)
+	var status := child._tick_tracked(delta)
 	if status == BTNode.Status.SUCCESS:
 		_remaining = cooldown_seconds
 	return status

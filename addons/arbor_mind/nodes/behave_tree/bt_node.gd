@@ -22,6 +22,9 @@ enum Status {
 ## 所属行为树，由根节点收集子节点时写入。
 var _tree: BehaviorTree = null
 
+## 最近一次 tick 得到的状态码；-1 表示该节点还没有执行过，仅供调试界面读取。
+var _debug_status: int = -1
+
 
 ## 在编辑器中给出结构提示；对子节点有要求的节点覆写本方法。
 func _get_configuration_warnings() -> PackedStringArray:
@@ -59,6 +62,18 @@ func get_child_nodes() -> Array[BTNode]:
 ## 执行一次 tick 并返回状态码；组合、装饰、叶子节点均覆写本方法。
 func tick(_delta: float) -> Status:
 	return Status.FAILURE
+
+
+## 执行一次 tick 并记录状态码；父节点驱动子节点时走这里，调试界面才能读到结果。
+func _tick_tracked(delta: float) -> Status:
+	var status := tick(delta)
+	_debug_status = int(status)
+	return status
+
+
+## 返回最近一次 tick 的状态码；-1 表示该节点还没有执行过。
+func get_debug_status() -> int:
+	return _debug_status
 
 
 ## 每次被 tick 前调用，用于播放动画、申请寻路这类一次性准备。

@@ -49,6 +49,8 @@ var _accumulator: float = 0.0
 
 
 func _ready() -> void:
+	# 调试器连接时才创建上报中枢，正式包里这一次调用会立刻返回。
+	ArborMindDebug.ensure_runtime()
 	get_blackboard()
 	_ensure_root()
 	# 由外层状态机驱动时关闭自身驱动，避免同一棵树被 tick 两次。
@@ -107,7 +109,7 @@ func run_once(delta: float) -> void:
 	if _root == null:
 		return
 	_root.before_run()
-	_last_status = _root.tick(delta)
+	_last_status = _root._tick_tracked(delta)
 	_root.after_run()
 	if _last_status != BTNode.Status.RUNNING:
 		tree_finished.emit(int(_last_status))

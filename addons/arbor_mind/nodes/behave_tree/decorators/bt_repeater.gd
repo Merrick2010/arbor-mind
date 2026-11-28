@@ -31,7 +31,7 @@ func tick(delta: float) -> BTNode.Status:
 		return BTNode.Status.FAILURE
 	if repeat_times > 0 and _completed >= repeat_times:
 		return BTNode.Status.SUCCESS
-	var status := child.tick(delta)
+	var status := child._tick_tracked(delta)
 	if status == BTNode.Status.RUNNING:
 		return BTNode.Status.RUNNING
 	if status == BTNode.Status.FAILURE:
