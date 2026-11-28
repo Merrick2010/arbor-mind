@@ -2,21 +2,23 @@
 extends EditorPlugin
 
 
-func _enable_plugin() -> void:
-	# Add autoloads here.
-	pass
-
-
-func _disable_plugin() -> void:
-	# Remove autoloads here.
-	pass
+##
+## ArborMind 编辑器插件入口。
+## 目前只保留生命周期骨架，状态机与行为树的编辑器集成在后续版本接入。
+##
 
 
 func _enter_tree() -> void:
-	# Initialization of the plugin goes here.
 	pass
 
 
 func _exit_tree() -> void:
-	# Clean-up of the plugin goes here.
+	pass
+
+
+func _enable_plugin() -> void:
+	pass
+
+
+func _disable_plugin() -> void:
 	pass
