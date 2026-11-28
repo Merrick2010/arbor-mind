@@ -293,7 +293,7 @@ func _execute(origin: StateMachine, target: StringName, payload: Variant) -> voi
 		_reject(target, "路径为空")
 		return
 	if text.begins_with("/"):
-		var absolute_node := _descend(self, segments)
+		var absolute_node := _descend(self, _trim_root(segments))
 		if absolute_node == null:
 			_reject(target, "绝对路径无法解析")
 			return
@@ -326,6 +326,15 @@ func _execute_up(origin: StateMachine, target: StringName, payload: Variant) -> 
 		_reject(target, "上级状态机没有初始子状态")
 		return
 	_switch_to(parent, initial, target, payload)
+
+
+func _trim_root(segments: PackedStringArray) -> PackedStringArray:
+	# 允许直接粘贴 get_state_path() 的结果：开头的根机名可留可省。
+	if segments.is_empty():
+		return segments
+	if StringName(segments[0]) != get_root_machine().get_state_id():
+		return segments
+	return segments.slice(1)
 
 
 func _descend(machine: StateMachine, segments: PackedStringArray) -> SMState:
@@ -363,7 +372,9 @@ func _switch_to(host: StateMachine, node: SMState, reason: StringName, payload: 
 		if leaving is StateMachine:
 			(leaving as StateMachine)._active = null
 	host._active = new_branch[0]
-	for index in range(common, new_branch.size() - 1):
+	# 共用祖先进化的那一跳也要写回去：common-1 处的机器把激活子状态换成新分支。
+	var holder_start := common - 1 if common > 0 else 0
+	for index in range(holder_start, new_branch.size() - 1):
 		var holder: SMState = new_branch[index]
 		if holder is StateMachine:
 			(holder as StateMachine)._active = new_branch[index + 1]

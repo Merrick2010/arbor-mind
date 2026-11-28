@@ -46,6 +46,11 @@ func _check_flow(machine: StateMachine) -> void:
 	machine.flush_transitions()
 	_assert_equal(machine.get_active_path(), "/Player/Combat/Attack", "绝对路径跨状态机")
 	_assert_equal(moving.exit_count, 1, "离开 Move 触发 exit")
+	# 2b. 绝对路径允许带根机名，可直接粘贴 get_state_path() 的结果。
+	var attack := machine.get_active_leaf()
+	attack.request_transition(&"/Player/Locomotion/Move")
+	machine.flush_transitions()
+	_assert_equal(machine.get_active_path(), "/Player/Locomotion/Move", "绝对路径可带根机名")
 	# 3. 向上移交：Attack 交给 Combat，Combat 再交给根机，最终回到 Idle。
 	machine.get_active_leaf().request_transition(&"^")
 	machine.flush_transitions()
