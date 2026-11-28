@@ -1,0 +1,85 @@
+@abstract
+class_name SMState
+extends Node
+
+
+##
+## 状态机中的状态基类。
+## 叶子状态继承本类；SMStateMachine 也继承本类，因此状态机可以互相嵌套。
+##
+
+
+## 本机内的唯一标识；留空时取节点名。
+@export var state_id: StringName = &""
+
+## 是否为所属状态机的初始状态；同一台状态机内至多一个。
+@export var is_initial: bool = false
+
+
+## 所属状态机，由父级在收集子状态时写入；根状态机为 null。
+var _machine: SMStateMachine = null
+
+## 黑板引用，由根状态机下发。
+var _blackboard: Blackboard = null
+
+
+## 返回本机内使用的标识。
+func get_state_id() -> StringName:
+	if state_id != &"":
+		return state_id
+	return StringName(name)
+
+
+## 返回所属状态机；根状态机返回 null。
+func get_machine() -> SMStateMachine:
+	return _machine
+
+
+## 返回从根状态机到本状态的逻辑路径，例如 /Player/Locomotion/Idle。
+func get_path() -> String:
+	var segments: PackedStringArray = []
+	var cursor: SMState = self
+	while cursor != null:
+		segments.append(String(cursor.get_state_id()))
+		cursor = cursor.get_machine()
+	segments.reverse()
+	return "/" + "/".join(segments)
+
+
+## 返回黑板；未下发时为 null。
+func get_blackboard() -> Blackboard:
+	return _blackboard
+
+
+## 请求切换状态。
+## 请求只入队，由根状态机在本次 tick 末尾统一执行。
+func request_transition(target: StringName, payload: Variant = null) -> void:
+	if _machine == null:
+		push_error("SMState: 状态 %s 不属于任何状态机，无法转移" % get_path())
+		return
+	_machine.request_transition(target, payload)
+
+
+## 进入本状态时调用；from 为同层的上一个状态，首次进入时为 null。
+func enter(_from: SMState, _payload: Variant) -> void:
+	pass
+
+
+## 退出本状态时调用；to 为同层的下一个状态，整体退出时为 null。
+func exit(_to: SMState, _reason: StringName) -> void:
+	pass
+
+
+## 逻辑帧；链式 tick 时父状态先于子状态。
+func tick(_delta: float) -> void:
+	pass
+
+
+## 物理帧；链式 tick 时父状态先于子状态。
+func physics_tick(_delta: float) -> void:
+	pass
+
+
+## 处理事件并返回是否已消费；未消费的事件会继续向父状态冒泡。
+func handle_event(_event: StringName, _payload: Variant) -> bool:
+	return false
