@@ -47,9 +47,8 @@ var _accumulator: float = 0.0
 
 
 func _ready() -> void:
-	if blackboard == null:
-		blackboard = Blackboard.new()
-	_collect_root()
+	get_blackboard()
+	_ensure_root()
 	# 由外层状态机驱动时关闭自身驱动，避免同一棵树被 tick 两次。
 	if get_parent() is SMState:
 		set_process(false)
@@ -70,7 +69,8 @@ func _physics_process(delta: float) -> void:
 
 ## 在编辑器中提示根节点数量。
 func _get_configuration_warnings() -> PackedStringArray:
-	var warnings := super._get_configuration_warnings()
+	# Node 的同名虚函数没有脚本实现，无法用 super 调用，这里从空列表开始收集。
+	var warnings := PackedStringArray()
 	var roots := 0
 	for child in get_children():
 		if child is BTNode:
@@ -84,7 +84,10 @@ func _get_configuration_warnings() -> PackedStringArray:
 
 ## 推进一个时间片；按 tick_rate 累积，未到间隔时直接返回。
 func advance(delta: float) -> void:
-	if not enabled or _root == null:
+	if not enabled:
+		return
+	_ensure_root()
+	if _root == null:
 		return
 	if tick_rate <= 0.0:
 		run_once(delta)
@@ -98,6 +101,7 @@ func advance(delta: float) -> void:
 
 ## 立即执行一次 tick，不考虑频率。
 func run_once(delta: float) -> void:
+	_ensure_root()
 	if _root == null:
 		return
 	_root.before_run()
@@ -123,8 +127,16 @@ func restart() -> void:
 	_accumulator = 0.0
 
 
+## 返回共享黑板；首次访问时自动创建，供节点在 _ready 之前也能取用。
+func get_blackboard() -> Blackboard:
+	if blackboard == null:
+		blackboard = Blackboard.new()
+	return blackboard
+
+
 ## 返回根节点；尚未收集时返回 null。
 func get_root_node() -> BTNode:
+	_ensure_root()
 	return _root
 
 
@@ -135,9 +147,16 @@ func get_last_status() -> BTNode.Status:
 
 ## 返回当前正在运行的最深节点；整棵树未在运行时返回 null。
 func find_running_node() -> BTNode:
+	_ensure_root()
 	if _root == null or _last_status != BTNode.Status.RUNNING:
 		return null
 	return _find_running(_root)
+
+
+## 首次访问时补收集根节点：用脚本搭树时 _ready 可能晚于第一次 advance。
+func _ensure_root() -> void:
+	if _root == null:
+		_collect_root()
 
 
 func _collect_root() -> void:

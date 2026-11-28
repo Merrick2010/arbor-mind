@@ -42,7 +42,7 @@ func get_actor() -> Node:
 func get_blackboard() -> Blackboard:
 	if _tree == null:
 		return null
-	return _tree.blackboard
+	return _tree.get_blackboard()
 
 
 ## 返回直接的 BTNode 子节点列表，非行为树节点会被忽略。
