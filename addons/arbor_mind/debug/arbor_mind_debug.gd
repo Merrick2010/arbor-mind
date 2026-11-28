@@ -100,6 +100,12 @@ static func apply_command(root: Node, command: Dictionary) -> Dictionary:
 			return _command_machine_lifecycle(root, command, op)
 		"set_tick_rate", "set_enabled", "interrupt", "restart":
 			return _command_tree(root, command, op)
+		"set_paused":
+			return _command_set_paused(root, command)
+		"step":
+			return _command_step(root, command)
+		"eval":
+			return _command_eval(root, command)
 	return {"ok": false, "error": "未知指令：%s" % op}
 
 
@@ -108,8 +114,13 @@ func _on_capture(message: String, data: Array) -> bool:
 		return false
 	if data.is_empty() or not data[0] is Dictionary:
 		return true
-	var ack := apply_command(get_tree().root, data[0] as Dictionary)
+	var command := data[0] as Dictionary
+	var ack := apply_command(get_tree().root, command)
+	# 回执带上指令名，面板据此决定显示在状态栏还是求值结果区。
+	ack["op"] = String(command.get("op", ""))
 	EngineDebugger.send_message(String(CAPTURE_NAME) + ":ack", [ack])
+	# 指令往往改变了运行状态，立刻补推一次快照，面板不用等下一个周期。
+	push_snapshot()
 	return true
 
 
@@ -132,6 +143,7 @@ static func _snapshot_machine(machine: StateMachine) -> Dictionary:
 		"name": String(machine.name),
 		"path": machine.get_state_path(),
 		"active_path": machine.get_active_path(),
+		"paused": not machine.is_processing(),
 		"tree": _machine_node(machine, machine.get_active_state()),
 		"board_id": board.get_instance_id() if board != null else 0,
 		"board": flatten_board(board),
@@ -186,6 +198,7 @@ static func _snapshot_tree(tree: BehaviorTree) -> Dictionary:
 		"path": path,
 		"last_status": int(tree.get_last_status()),
 		"enabled": tree.enabled,
+		"paused": not tree.enabled,
 		"tick_rate": tree.tick_rate,
 		"tree": _bt_node(tree.get_root_node(), tree.find_running_node()),
 		"board_id": board.get_instance_id() if board != null else 0,
@@ -310,6 +323,84 @@ static func _command_tree(root: Node, command: Dictionary, op: String) -> Dictio
 		"restart":
 			tree.restart()
 	return {"ok": true}
+
+
+static func _command_set_paused(root: Node, command: Dictionary) -> Dictionary:
+	var node := _search_tree(root, int(command.get("instance_id", 0)))
+	if node == null:
+		return {"ok": false, "error": "目标实例不存在，可能已被释放"}
+	var paused := bool(command.get("paused", true))
+	if node is BehaviorTree:
+		(node as BehaviorTree).enabled = not paused
+		return {"ok": true, "paused": paused}
+	if node is StateMachine:
+		var machine := node as StateMachine
+		machine.set_process(not paused)
+		machine.set_physics_process(not paused)
+		return {"ok": true, "paused": paused}
+	return {"ok": false, "error": "只有状态机与行为树支持暂停"}
+
+
+static func _command_step(root: Node, command: Dictionary) -> Dictionary:
+	var node := _search_tree(root, int(command.get("instance_id", 0)))
+	if node == null:
+		return {"ok": false, "error": "目标实例不存在，可能已被释放"}
+	if node is BehaviorTree:
+		var tree := node as BehaviorTree
+		# 一次单步等于树上的一次 tick，用它的 tick 间隔作为时间片。
+		var delta := 1.0 / tree.tick_rate if tree.tick_rate > 0.0 else 1.0 / 60.0
+		tree.run_once(delta)
+		return {"ok": true}
+	if node is StateMachine:
+		(node as StateMachine).advance(1.0 / 60.0)
+		return {"ok": true}
+	return {"ok": false, "error": "只有状态机与行为树支持单步"}
+
+
+static func _command_eval(root: Node, command: Dictionary) -> Dictionary:
+	var node := _search_tree(root, int(command.get("instance_id", 0)))
+	if node == null:
+		return {"ok": false, "error": "目标实例不存在，可能已被释放"}
+	var code := String(command.get("code", "")).strip_edges()
+	if code.is_empty():
+		return {"ok": false, "error": "表达式不能为空"}
+	var expression := Expression.new()
+	var error := expression.parse(code, _eval_variables())
+	if error != OK:
+		return {"ok": false, "error": "表达式语法错误：%s" % expression.get_error_text()}
+	var value: Variant = expression.execute(_eval_inputs(node), null, true)
+	return {
+		"ok": true,
+		"value": value,
+		"text": var_to_str(value),
+		"type": type_string(typeof(value)),
+	}
+
+
+static func _eval_variables() -> PackedStringArray:
+	return PackedStringArray([
+		"node",
+		"tree",
+		"machine",
+		"actor",
+		"blackboard",
+		"state",
+		"leaf",
+	])
+
+
+static func _eval_inputs(node: Node) -> Array:
+	var tree: BehaviorTree = node as BehaviorTree
+	var machine: StateMachine = node as StateMachine
+	var actor: Node = tree.actor if tree != null else null
+	var blackboard: Blackboard = null
+	if tree != null:
+		blackboard = tree.get_blackboard()
+	elif machine != null:
+		blackboard = machine.get_blackboard()
+	var state: SMState = machine.get_active_state() if machine != null else null
+	var leaf: SMState = machine.get_active_leaf() if machine != null else null
+	return [node, tree, machine, actor, blackboard, state, leaf]
 
 
 static func _convert_value(text: String, type: String) -> Variant:

@@ -69,6 +69,15 @@ var _tree_row: HBoxContainer = null
 ## 行为树频率输入框。
 var _tick_rate_edit: SpinBox = null
 
+## 暂停与继续按钮，按钮文字跟着当前实例的暂停状态变化。
+var _pause_button: Button = null
+
+## 表达式输入框。
+var _expression_edit: LineEdit = null
+
+## 表达式求值结果。
+var _result_label: Label = null
+
 
 func _init() -> void:
 	name = "ArborMind"
@@ -88,10 +97,17 @@ func on_snapshot(payload: Dictionary) -> void:
 
 ## 收到指令回执时更新状态栏。
 func on_ack(ack: Dictionary) -> void:
-	if bool(ack.get("ok", false)):
-		_status_label.text = "指令已执行"
+	if not bool(ack.get("ok", false)):
+		_status_label.text = "指令失败：%s" % String(ack.get("error", "未知错误"))
 		return
-	_status_label.text = "指令失败：%s" % String(ack.get("error", "未知错误"))
+	# 求值结果单独显示，别把状态栏挤掉。
+	if String(ack.get("op", "")) == "eval":
+		_result_label.text = "=> %s（%s）" % [
+			String(ack.get("text", "")),
+			String(ack.get("type", "")),
+		]
+		return
+	_status_label.text = "指令已执行"
 
 
 func _build_ui() -> void:
@@ -217,6 +233,41 @@ func _build_ui() -> void:
 	restart_button.pressed.connect(_on_tree_op.bind("restart"))
 	_tree_row.add_child(restart_button)
 
+	var control_row := HBoxContainer.new()
+	right.add_child(control_row)
+
+	_pause_button = Button.new()
+	_pause_button.text = "暂停"
+	_pause_button.tooltip_text = "暂停后世界不再自动推进，只响应单步"
+	_pause_button.pressed.connect(_on_pause_pressed)
+	control_row.add_child(_pause_button)
+
+	var step_button := Button.new()
+	step_button.text = "单步"
+	step_button.tooltip_text = "手动推进一次 tick"
+	step_button.pressed.connect(_on_step_pressed)
+	control_row.add_child(step_button)
+
+	var eval_label := Label.new()
+	eval_label.text = "表达式"
+	control_row.add_child(eval_label)
+
+	_expression_edit = LineEdit.new()
+	_expression_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_expression_edit.placeholder_text = "blackboard.get_value(\"hp\")"
+	_expression_edit.text_submitted.connect(_on_eval_submitted)
+	control_row.add_child(_expression_edit)
+
+	var eval_button := Button.new()
+	eval_button.text = "求值"
+	eval_button.pressed.connect(_on_eval_pressed)
+	control_row.add_child(eval_button)
+
+	_result_label = Label.new()
+	_result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_result_label.text = "可用变量：node、tree、machine、actor、blackboard、state、leaf"
+	right.add_child(_result_label)
+
 	_status_label = Label.new()
 	_status_label.text = "等待游戏进程连接…"
 	add_child(_status_label)
@@ -251,6 +302,7 @@ func _render() -> void:
 		_status_label.text = "没有检测到状态机或行为树"
 		_machine_row.visible = false
 		_tree_row.visible = false
+		_pause_button.text = "暂停"
 		return
 	var root := _structure.create_item()
 	var tree_data: Dictionary = instance.get("tree", {})
@@ -265,6 +317,7 @@ func _render() -> void:
 		_tree_row.visible = true
 		_tick_rate_edit.set_value_no_signal(float(instance.get("tick_rate", 10.0)))
 		_status_label.text = "根状态：%s" % _status_text(int(instance.get("last_status", -1)))
+	_pause_button.text = "继续" if bool(instance.get("paused", false)) else "暂停"
 	_refresh_board()
 
 
@@ -346,6 +399,7 @@ func _on_instance_selected(index: int) -> void:
 	_instance_index = index
 	_board_path = ""
 	_value_edit.text = ""
+	_result_label.text = "可用变量：node、tree、machine、actor、blackboard、state、leaf"
 	_render()
 
 
@@ -434,6 +488,43 @@ func _on_tree_op(op: String) -> void:
 	if instance == null:
 		return
 	_send({"op": op, "tree_id": int(instance.get("id", 0))})
+
+
+func _on_pause_pressed() -> void:
+	var instance := _current_instance()
+	if instance == null:
+		return
+	_send({
+		"op": "set_paused",
+		"instance_id": int(instance.get("id", 0)),
+		"paused": not bool(instance.get("paused", false)),
+	})
+
+
+func _on_step_pressed() -> void:
+	var instance := _current_instance()
+	if instance == null:
+		return
+	_send({"op": "step", "instance_id": int(instance.get("id", 0))})
+
+
+func _on_eval_pressed() -> void:
+	var instance := _current_instance()
+	if instance == null:
+		_status_label.text = "请先选中一个实例"
+		return
+	if _expression_edit.text.strip_edges().is_empty():
+		_status_label.text = "请输入要执行的表达式"
+		return
+	_send({
+		"op": "eval",
+		"instance_id": int(instance.get("id", 0)),
+		"code": _expression_edit.text,
+	})
+
+
+func _on_eval_submitted(_text: String) -> void:
+	_on_eval_pressed()
 
 
 func _value_type(value: Variant) -> String:
