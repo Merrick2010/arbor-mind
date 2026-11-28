@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="ArborMind"
-config/description="一款简单易用的状态机和行为树插件"
+config/description="一款简单易用的Godot状态机和行为树插件"
 config/version="0.0.0"
 config/features=PackedStringArray("4.8", "Forward Plus")
 boot_splash/image="uid://cib3mdom6muq5"
@@ -42,3 +42,7 @@ textures/canvas_textures/default_texture_filter=0
 rendering_device/driver.windows="d3d12"
 lights_and_shadows/multi_bounce_occlusion/enabled=true
 environment/defaults/default_clear_color=Color(0, 0, 0, 1)
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/arbor_mind/plugin.cfg")
