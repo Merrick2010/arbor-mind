@@ -1,0 +1,246 @@
+extends SceneTree
+
+
+##
+## 调试面板数据层自检。
+##
+## 构造状态机与行为树，验证快照结构、黑板摊平与编辑器指令的执行结果。
+## 运行：godot --headless --path . --script res://tests/debug_selftest.gd
+##
+
+
+## 通过的断言数。
+var _passed: int = 0
+
+## 失败的断言数。
+var _failed: int = 0
+
+
+func _initialize() -> void:
+	_check_machine()
+	_check_tree()
+	_check_panel()
+	print("---- %d passed, %d failed ----" % [_passed, _failed])
+	quit(0 if _failed == 0 else 1)
+
+
+func _check_machine() -> void:
+	var machine := _build_machine()
+	machine.auto_start = false
+	root.add_child(machine)
+	machine.set_process(false)
+	machine.set_physics_process(false)
+	machine.set_blackboard(Blackboard.new())
+	machine.start()
+
+	var snapshot := ArborMindDebug.build_snapshot(root)
+	var instances: Array = snapshot.get("instances", [])
+	_assert_equal(instances.size(), 1, "场景里只上报一个状态机实例")
+	var instance: Dictionary = instances[0]
+	_assert_equal(String(instance.get("kind", "")), "machine", "实例类型为状态机")
+	_assert_equal(String(instance.get("active_path", "")), "/Player/Locomotion/Idle", "快照带激活路径")
+
+	var tree: Dictionary = instance.get("tree", {})
+	_assert_equal(String(tree.get("label", "")), "Player", "结构树根为状态机节点名")
+	var children: Array = tree.get("children", [])
+	_assert_equal(children.size(), 2, "根机下有两个子状态")
+	var locomotion: Dictionary = children[0]
+	_assert_true(bool(locomotion.get("active", false)), "Locomotion 处于激活状态")
+	_assert_true(not bool(children[1].get("active", false)), "Combat 未激活")
+	var locomotion_children: Array = locomotion.get("children", [])
+	_assert_true(bool(locomotion_children[0].get("active", false)), "Idle 为激活叶子")
+	_assert_true(not bool(locomotion_children[1].get("active", false)), "Move 未激活")
+
+	var board: Blackboard = machine.get_blackboard()
+	board.set_value("stats/hp", 100)
+	board.set_value("stats/name", "slime")
+	var flat := ArborMindDebug.flatten_board(board)
+	_assert_equal(flat.get("stats/hp", null), 100, "黑板摊平保留整数值")
+	_assert_equal(flat.get("stats/name", null), "slime", "黑板摊平保留字符串值")
+
+	var ack := ArborMindDebug.apply_command(root, {
+		"op": "set_value",
+		"board_id": board.get_instance_id(),
+		"path": "stats/hp",
+		"value": "42",
+		"type": "int",
+	})
+	_assert_true(bool(ack.get("ok", false)), "写入黑板返回成功")
+	_assert_equal(board.get_value("stats/hp"), 42, "写入后黑板值为新值")
+
+	ack = ArborMindDebug.apply_command(root, {
+		"op": "transition",
+		"machine_id": machine.get_instance_id(),
+		"target": "/Locomotion/Move",
+	})
+	_assert_true(bool(ack.get("ok", false)), "发起转移返回成功")
+	_assert_equal(machine.get_active_path(), "/Player/Locomotion/Move", "指令可切换状态")
+
+	ack = ArborMindDebug.apply_command(root, {"op": "transition", "machine_id": 0, "target": "Move"})
+	_assert_true(not bool(ack.get("ok", true)), "目标状态机不存在时返回失败")
+	ack = ArborMindDebug.apply_command(root, {"op": "no_such_op"})
+	_assert_true(not bool(ack.get("ok", true)), "未知指令返回失败")
+
+	machine.queue_free()
+
+
+func _check_tree() -> void:
+	var tree := BehaviorTree.new()
+	tree.name = "Tree"
+	tree.tick_rate = 10.0
+	var selector := BTSequence.new()
+	selector.name = "Root"
+	selector.reactive = true
+	var condition := ProbeCondition.new()
+	condition.name = "HasTarget"
+	var action := ProbeAction.new()
+	action.name = "Chase"
+	action.result = BTNode.Status.RUNNING
+	selector.add_child(condition)
+	selector.add_child(action)
+	tree.add_child(selector)
+	root.add_child(tree)
+	tree.set_process(false)
+	tree.set_physics_process(false)
+	tree.get_blackboard().set_value("hp", 5)
+	tree.run_once(0.1)
+
+	var snapshot := ArborMindDebug.build_snapshot(root)
+	var instance := _find_instance(snapshot, "tree")
+	_assert_true(not instance.is_empty(), "快照里能找到行为树")
+	var node: Dictionary = instance.get("tree", {})
+	_assert_equal(String(node.get("label", "")), "Root", "行为树结构根为根节点名")
+	_assert_equal(int(node.get("status", -1)), int(BTNode.Status.RUNNING), "根节点记录运行状态")
+	var children: Array = node.get("children", [])
+	_assert_equal(int(children[0].get("status", -1)), int(BTNode.Status.SUCCESS), "条件节点记录成功")
+	_assert_true(bool(children[1].get("running", false)), "运行中的叶子被标记")
+	_assert_true(not bool(children[0].get("running", false)), "未运行的节点不被标记")
+
+	var ack := ArborMindDebug.apply_command(root, {
+		"op": "set_tick_rate",
+		"tree_id": tree.get_instance_id(),
+		"value": 30.0,
+	})
+	_assert_true(bool(ack.get("ok", false)), "修改频率返回成功")
+	_assert_equal(tree.tick_rate, 30.0, "频率被写入行为树")
+
+	ack = ArborMindDebug.apply_command(root, {"op": "interrupt", "tree_id": tree.get_instance_id()})
+	_assert_true(bool(ack.get("ok", false)), "中断指令返回成功")
+	_assert_equal(int(tree.get_last_status()), int(BTNode.Status.FAILURE), "中断后状态回到失败")
+
+	tree.queue_free()
+
+
+func _check_panel() -> void:
+	var machine := StateMachine.new()
+	machine.name = "Player"
+	machine.state_id = &"Player"
+	var idle := ProbeState.new()
+	idle.name = "Idle"
+	idle.state_id = &"Idle"
+	idle.is_initial = true
+	machine.add_child(idle)
+	machine.auto_start = false
+	root.add_child(machine)
+	machine.set_blackboard(Blackboard.new())
+	machine.get_blackboard().set_value("hp", 100)
+	machine.start()
+
+	var script: Script = load("res://addons/arbor_mind/debug/arbor_mind_debug_panel.gd")
+	var panel: Node = script.new()
+	root.add_child(panel)
+	panel.on_snapshot(ArborMindDebug.build_snapshot(root))
+	_assert_equal(panel.get_child_count(), 3, "面板构建出工具栏、内容区与状态栏")
+	var board: Tree = panel.get("_board")
+	var board_root := board.get_root()
+	_assert_true(board_root != null, "黑板表格有根条目")
+	_assert_equal(board_root.get_child_count(), 1, "黑板表格按摊平路径逐行展示")
+	panel.on_ack({"ok": false, "error": "黑板不存在"})
+	var label: Label = panel.get("_status_label")
+	_assert_true(label.text.contains("黑板不存在"), "回执失败原因显示在状态栏")
+
+	machine.queue_free()
+	panel.queue_free()
+
+
+func _find_instance(snapshot: Dictionary, kind: String) -> Dictionary:
+	var instances: Array = snapshot.get("instances", [])
+	for instance in instances:
+		if String(instance.get("kind", "")) == kind:
+			return instance
+	return {}
+
+
+func _build_machine() -> StateMachine:
+	var machine := StateMachine.new()
+	machine.name = "Player"
+	machine.state_id = &"Player"
+	var locomotion := StateMachine.new()
+	locomotion.name = "Locomotion"
+	locomotion.state_id = &"Locomotion"
+	locomotion.is_initial = true
+	locomotion.auto_start = false
+	var idle := ProbeState.new()
+	idle.name = "Idle"
+	idle.state_id = &"Idle"
+	idle.is_initial = true
+	var move := ProbeState.new()
+	move.name = "Move"
+	move.state_id = &"Move"
+	locomotion.add_child(idle)
+	locomotion.add_child(move)
+	var combat := StateMachine.new()
+	combat.name = "Combat"
+	combat.state_id = &"Combat"
+	combat.auto_start = false
+	var attack := ProbeState.new()
+	attack.name = "Attack"
+	attack.state_id = &"Attack"
+	attack.is_initial = true
+	combat.add_child(attack)
+	machine.add_child(locomotion)
+	machine.add_child(combat)
+	return machine
+
+
+func _assert_true(condition: bool, message: String) -> void:
+	if condition:
+		_passed += 1
+		print("PASS: " + message)
+		return
+	_failed += 1
+	print("FAIL: " + message)
+
+
+func _assert_equal(actual: Variant, expected: Variant, message: String) -> void:
+	if actual == expected:
+		_passed += 1
+		print("PASS: " + message)
+		return
+	_failed += 1
+	print("FAIL: %s（期望 %s，实际 %s）" % [message, expected, actual])
+
+
+## 自检用的空状态。
+class ProbeState extends SMState:
+	pass
+
+
+## 自检用的条件节点，直接返回固定结果。
+class ProbeCondition extends BTCondition:
+	## 返回值。
+	var value: bool = true
+
+
+	func check() -> bool:
+		return value
+
+
+## 自检用的动作节点，直接返回固定结果。
+class ProbeAction extends BTAction:
+	## 返回值。
+	var result: BTNode.Status = BTNode.Status.RUNNING
+
+
+	func tick(_delta: float) -> BTNode.Status:
+		return result
