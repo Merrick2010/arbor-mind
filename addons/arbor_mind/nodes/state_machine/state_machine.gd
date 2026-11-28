@@ -1,4 +1,4 @@
-class_name SMStateMachine
+class_name StateMachine
 extends SMState
 
 
@@ -37,7 +37,7 @@ var _transitions_this_frame: int = 0
 
 func _ready() -> void:
 	_collect_children()
-	if get_parent() is SMStateMachine:
+	if get_parent() is StateMachine:
 		set_process(false)
 		set_physics_process(false)
 		return
@@ -68,11 +68,11 @@ func start() -> void:
 	if _children_by_id.is_empty():
 		_collect_children()
 	if _active != null:
-		push_warning("SMStateMachine: %s 已启动，忽略重复的 start()" % get_path())
+		push_warning("StateMachine: %s 已启动，忽略重复的 start()" % get_path())
 		return
 	var initial := get_initial_child()
 	if initial == null:
-		push_error("SMStateMachine: %s 没有可用的初始子状态" % get_path())
+		push_error("StateMachine: %s 没有可用的初始子状态" % get_path())
 		return
 	_switch_to(self, initial, &"start", null)
 
@@ -104,8 +104,8 @@ func get_active_state() -> SMState:
 ## 返回当前激活路径最末端的叶子状态；未启动时为 null。
 func get_active_leaf() -> SMState:
 	var cursor: SMState = _active
-	while cursor != null and cursor is SMStateMachine:
-		var next_state: SMState = (cursor as SMStateMachine)._active
+	while cursor != null and cursor is StateMachine:
+		var next_state: SMState = (cursor as StateMachine)._active
 		if next_state == null:
 			break
 		cursor = next_state
@@ -138,7 +138,7 @@ func get_initial_child() -> SMState:
 		if first == null:
 			first = state
 	if first != null:
-		push_warning("SMStateMachine: %s 没有 is_initial 的子状态，回退到第一个" % get_path())
+		push_warning("StateMachine: %s 没有 is_initial 的子状态，回退到第一个" % get_path())
 	return first
 
 
@@ -148,8 +148,8 @@ func has_children() -> bool:
 
 
 ## 返回最顶层的状态机。
-func get_root_machine() -> SMStateMachine:
-	var cursor: SMStateMachine = self
+func get_root_machine() -> StateMachine:
+	var cursor: StateMachine = self
 	while cursor.get_machine() != null:
 		cursor = cursor.get_machine()
 	return cursor
@@ -182,8 +182,8 @@ func set_blackboard(value: Blackboard) -> void:
 		if state == null:
 			continue
 		state._blackboard = value
-		if state is SMStateMachine:
-			(state as SMStateMachine).set_blackboard(value)
+		if state is StateMachine:
+			(state as StateMachine).set_blackboard(value)
 
 
 func _collect_children() -> void:
@@ -194,13 +194,13 @@ func _collect_children() -> void:
 		var state := child as SMState
 		var id := state.get_state_id()
 		if _children_by_id.has(id):
-			push_error("SMStateMachine: %s 下存在重复的 state_id：%s" % [get_path(), id])
+			push_error("StateMachine: %s 下存在重复的 state_id：%s" % [get_path(), id])
 			continue
 		state._machine = self
 		state._blackboard = _blackboard
 		_children_by_id[id] = state
-		if state is SMStateMachine:
-			(state as SMStateMachine)._collect_children()
+		if state is StateMachine:
+			(state as StateMachine)._collect_children()
 
 
 func _tick_chain(delta: float, is_logic: bool) -> void:
@@ -211,19 +211,19 @@ func _tick_chain(delta: float, is_logic: bool) -> void:
 			state.physics_tick(delta)
 
 
-func _active_chain(machine: SMStateMachine) -> Array[SMState]:
+func _active_chain(machine: StateMachine) -> Array[SMState]:
 	var chain: Array[SMState] = [machine]
 	var cursor: SMState = machine._active
 	while cursor != null:
 		chain.append(cursor)
-		if cursor is SMStateMachine:
-			cursor = (cursor as SMStateMachine)._active
+		if cursor is StateMachine:
+			cursor = (cursor as StateMachine)._active
 		else:
 			cursor = null
 	return chain
 
 
-func _enter_chain(host: SMStateMachine, node: SMState) -> Array[SMState]:
+func _enter_chain(host: StateMachine, node: SMState) -> Array[SMState]:
 	var upward: Array[SMState] = []
 	var cursor: SMState = node
 	while cursor != null and cursor != host:
@@ -234,8 +234,8 @@ func _enter_chain(host: SMStateMachine, node: SMState) -> Array[SMState]:
 	upward.reverse()
 	var chain: Array[SMState] = upward
 	var tail: SMState = node
-	while tail is SMStateMachine:
-		var machine := tail as SMStateMachine
+	while tail is StateMachine:
+		var machine := tail as StateMachine
 		var inner := machine.get_initial_child()
 		if inner == null:
 			break
@@ -247,7 +247,7 @@ func _enter_chain(host: SMStateMachine, node: SMState) -> Array[SMState]:
 func _flush_pending() -> void:
 	while not _pending.is_empty():
 		if _transitions_this_frame >= max_transitions_per_frame:
-			push_warning("SMStateMachine: 单帧转移超过 %d 次，丢弃剩余请求" % max_transitions_per_frame)
+			push_warning("StateMachine: 单帧转移超过 %d 次，丢弃剩余请求" % max_transitions_per_frame)
 			_pending.clear()
 			return
 		var entry: Dictionary = _pending.pop_front()
@@ -255,7 +255,7 @@ func _flush_pending() -> void:
 		_execute(entry["origin"], entry["target"], entry["payload"])
 
 
-func _execute(origin: SMStateMachine, target: StringName, payload: Variant) -> void:
+func _execute(origin: StateMachine, target: StringName, payload: Variant) -> void:
 	if target == &"^":
 		_execute_up(origin, target, payload)
 		return
@@ -278,7 +278,7 @@ func _execute(origin: SMStateMachine, target: StringName, payload: Variant) -> v
 			return
 		_switch_to(origin, relative_node, target, payload)
 		return
-	var machine: SMStateMachine = origin
+	var machine: StateMachine = origin
 	while machine != null:
 		var child := machine.get_child_state(target)
 		if child != null:
@@ -288,7 +288,7 @@ func _execute(origin: SMStateMachine, target: StringName, payload: Variant) -> v
 	_reject(target, "未找到同名状态")
 
 
-func _execute_up(origin: SMStateMachine, target: StringName, payload: Variant) -> void:
+func _execute_up(origin: StateMachine, target: StringName, payload: Variant) -> void:
 	var parent := origin.get_machine()
 	if parent == null:
 		_reject(target, "根状态机没有上级可移交")
@@ -300,18 +300,18 @@ func _execute_up(origin: SMStateMachine, target: StringName, payload: Variant) -
 	_switch_to(parent, initial, target, payload)
 
 
-func _descend(machine: SMStateMachine, segments: PackedStringArray) -> SMState:
+func _descend(machine: StateMachine, segments: PackedStringArray) -> SMState:
 	if segments.is_empty():
 		return null
 	var cursor := machine.get_child_state(StringName(segments[0]))
 	for index in range(1, segments.size()):
-		if cursor == null or not cursor is SMStateMachine:
+		if cursor == null or not cursor is StateMachine:
 			return null
-		cursor = (cursor as SMStateMachine).get_child_state(StringName(segments[index]))
+		cursor = (cursor as StateMachine).get_child_state(StringName(segments[index]))
 	return cursor
 
 
-func _switch_to(host: SMStateMachine, node: SMState, reason: StringName, payload: Variant) -> void:
+func _switch_to(host: StateMachine, node: SMState, reason: StringName, payload: Variant) -> void:
 	var previous: SMState = host._active
 	var old_chain := _active_chain(host)
 	var old_branch: Array[SMState] = []
@@ -329,13 +329,13 @@ func _switch_to(host: SMStateMachine, node: SMState, reason: StringName, payload
 		if index < new_branch.size():
 			to_state = new_branch[index]
 		leaving.exit(to_state, reason)
-		if leaving is SMStateMachine:
-			(leaving as SMStateMachine)._active = null
+		if leaving is StateMachine:
+			(leaving as StateMachine)._active = null
 	host._active = new_branch[0]
 	for index in range(common, new_branch.size() - 1):
 		var holder: SMState = new_branch[index]
-		if holder is SMStateMachine:
-			(holder as SMStateMachine)._active = new_branch[index + 1]
+		if holder is StateMachine:
+			(holder as StateMachine)._active = new_branch[index + 1]
 	for index in range(common, new_branch.size()):
 		var entering: SMState = new_branch[index]
 		var enter_from: SMState = null
@@ -346,7 +346,7 @@ func _switch_to(host: SMStateMachine, node: SMState, reason: StringName, payload
 
 
 func _reject(target: StringName, message: String) -> void:
-	push_warning("SMStateMachine: 拒绝转移 %s：%s" % [target, message])
+	push_warning("StateMachine: 拒绝转移 %s：%s" % [target, message])
 	transition_rejected.emit(target, message)
 
 

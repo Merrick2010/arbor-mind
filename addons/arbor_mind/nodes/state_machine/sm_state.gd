@@ -5,7 +5,7 @@ extends Node
 
 ##
 ## 状态机中的状态基类。
-## 叶子状态继承本类；SMStateMachine 也继承本类，因此状态机可以互相嵌套。
+## 叶子状态继承本类；StateMachine 也继承本类，因此状态机可以互相嵌套。
 ##
 
 
@@ -17,7 +17,7 @@ extends Node
 
 
 ## 所属状态机，由父级在收集子状态时写入；根状态机为 null。
-var _machine: SMStateMachine = null
+var _machine: StateMachine = null
 
 ## 黑板引用，由根状态机下发。
 var _blackboard: Blackboard = null
@@ -31,7 +31,7 @@ func get_state_id() -> StringName:
 
 
 ## 返回所属状态机；根状态机返回 null。
-func get_machine() -> SMStateMachine:
+func get_machine() -> StateMachine:
 	return _machine
 
 

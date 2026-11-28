@@ -14,7 +14,7 @@ var _hud: Label = null
 var _player: ColorRect = null
 
 ## 根状态机，在 _ready 里用代码搭建。
-var _machine: SMStateMachine = null
+var _machine: StateMachine = null
 
 ## 玩家在屏幕上的位置。
 var _player_position := Vector2(80.0, 220.0)
@@ -107,11 +107,11 @@ func _update_hud() -> void:
 	_hud.text = "\n".join(lines)
 
 
-func _build_machine() -> SMStateMachine:
-	var player_root := SMStateMachine.new()
+func _build_machine() -> StateMachine:
+	var player_root := StateMachine.new()
 	player_root.name = "Player"
 
-	var locomotion := SMStateMachine.new()
+	var locomotion := StateMachine.new()
 	locomotion.name = "Locomotion"
 	locomotion.is_initial = true
 	_add_state(locomotion, &"Idle", true)
@@ -119,7 +119,7 @@ func _build_machine() -> SMStateMachine:
 	_add_state(locomotion, &"Air", false)
 	player_root.add_child(locomotion)
 
-	var combat := SMStateMachine.new()
+	var combat := StateMachine.new()
 	combat.name = "Combat"
 	_add_state(combat, &"None", true)
 	var attack := _add_state(combat, &"Attack", false)
@@ -130,7 +130,7 @@ func _build_machine() -> SMStateMachine:
 	return player_root
 
 
-func _add_state(machine: SMStateMachine, state_name: StringName, initial: bool) -> DemoState:
+func _add_state(machine: StateMachine, state_name: StringName, initial: bool) -> DemoState:
 	var state := DemoState.new()
 	state.name = String(state_name)
 	state.is_initial = initial

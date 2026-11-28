@@ -29,7 +29,7 @@ func _initialize() -> void:
 	quit(0 if _failed == 0 else 1)
 
 
-func _check_flow(machine: SMStateMachine) -> void:
+func _check_flow(machine: StateMachine) -> void:
 	machine.start()
 	_assert_equal(machine.get_active_path(), "/Player/Locomotion/Idle", "启动进入初始路径")
 	var idle := machine.get_active_leaf() as ProbeState
@@ -60,12 +60,12 @@ func _check_flow(machine: SMStateMachine) -> void:
 	_assert_true(machine.send_event(&"ping"), "事件自下而上被叶子消费")
 
 
-func _build_machine() -> SMStateMachine:
-	var player_root := SMStateMachine.new()
+func _build_machine() -> StateMachine:
+	var player_root := StateMachine.new()
 	player_root.name = "Player"
 	player_root.auto_start = false
 
-	var locomotion := SMStateMachine.new()
+	var locomotion := StateMachine.new()
 	locomotion.name = "Locomotion"
 	locomotion.is_initial = true
 	_add_probe(locomotion, &"Idle", true)
@@ -73,7 +73,7 @@ func _build_machine() -> SMStateMachine:
 	_add_probe(locomotion, &"Air", false)
 	player_root.add_child(locomotion)
 
-	var combat := SMStateMachine.new()
+	var combat := StateMachine.new()
 	combat.name = "Combat"
 	_add_probe(combat, &"None", true)
 	_add_probe(combat, &"Attack", false)
@@ -81,7 +81,7 @@ func _build_machine() -> SMStateMachine:
 	return player_root
 
 
-func _add_probe(machine: SMStateMachine, state_name: StringName, initial: bool) -> ProbeState:
+func _add_probe(machine: StateMachine, state_name: StringName, initial: bool) -> ProbeState:
 	var state := ProbeState.new()
 	state.name = String(state_name)
 	state.is_initial = initial
