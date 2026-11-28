@@ -16,9 +16,9 @@ signal tree_finished(status: int)
 
 ## 驱动线程。
 enum ProcessThread {
-	IDLE,
-	PHYSICS,
-	MANUAL,
+	IDLE, ## 跟随空闲帧推进，默认选项。
+	PHYSICS, ## 跟随物理帧推进，适合移动类 AI。
+	MANUAL, ## 不自动推进，只由外部调用 advance。
 }
 
 

@@ -13,9 +13,9 @@ extends Node
 
 ## 节点执行结果。
 enum Status {
-	SUCCESS,
-	FAILURE,
-	RUNNING,
+	SUCCESS, ## 本节点已完成，且结果成功。
+	FAILURE, ## 本节点已完成，且结果失败。
+	RUNNING, ## 本节点尚未完成，下一次 tick 继续。
 }
 
 
