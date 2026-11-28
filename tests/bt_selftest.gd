@@ -26,6 +26,8 @@ func _initialize() -> void:
 	_test_condition_expression()
 	_test_condition_override()
 	_test_bt_state()
+	_test_running_node()
+	_test_sub_state_machine()
 	print("通过 %d 项，失败 %d 项" % [_passed, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -159,10 +161,10 @@ func _test_condition_expression() -> void:
 	condition.expression = "blackboard.get_value(\"hp\", 0) > 0"
 	tree.add_child(condition)
 	_attach(tree)
-	tree.blackboard.set_value("hp", 5)
+	tree.get_blackboard().set_value("hp", 5)
 	_tick(tree)
 	_expect("表达式条件成立时成功", tree.get_last_status() == BTNode.Status.SUCCESS)
-	tree.blackboard.set_value("hp", 0)
+	tree.get_blackboard().set_value("hp", 0)
 	_tick(tree)
 	_expect("表达式条件不成立时失败", tree.get_last_status() == BTNode.Status.FAILURE)
 
@@ -205,6 +207,44 @@ func _test_bt_state() -> void:
 	_expect("行为树成功后发生转移", machine.get_active_state() == run)
 	machine.advance(0.1)
 	_expect("新状态的行为树正在运行", run_tree.get_last_status() == BTNode.Status.RUNNING)
+
+
+func _test_running_node() -> void:
+	var tree := _new_tree()
+	var sequence := BTSequence.new()
+	var action := ProbeAction.new()
+	action.finish_after = 2
+	sequence.add_child(action)
+	tree.add_child(sequence)
+	_attach(tree)
+	_tick(tree, 1)
+	_expect("运行中时能找到正在执行的节点", tree.find_running_node() == action)
+
+
+func _test_sub_state_machine() -> void:
+	var tree := _new_tree()
+	var machine := StateMachine.new()
+	machine.name = "Patrol"
+	machine.auto_start = false
+	var start := ProbeState.new()
+	start.name = "Start"
+	start.is_initial = true
+	var done := ProbeState.new()
+	done.name = "Done"
+	machine.add_child(start)
+	machine.add_child(done)
+	var node := BTSubStateMachine.new()
+	node.done_path = &"/Patrol/Done"
+	node.add_child(machine)
+	tree.add_child(node)
+	_attach(tree)
+	_tick(tree, 1)
+	_expect("子状态机从初始状态开始", machine.get_active_state() == start)
+	_expect("子状态机未完成时返回运行中", tree.get_last_status() == BTNode.Status.RUNNING)
+	machine.request_transition(&"Done")
+	machine.flush_transitions()
+	_tick(tree, 1)
+	_expect("到达完成路径返回成功", tree.get_last_status() == BTNode.Status.SUCCESS)
 
 
 func _new_tree() -> BehaviorTree:
@@ -260,3 +300,8 @@ class ProbeCondition extends BTCondition:
 	func check() -> bool:
 		evaluations += 1
 		return value
+
+
+## 自检用的空状态，只用来搭出一台最小的状态机。
+class ProbeState extends SMState:
+	pass
