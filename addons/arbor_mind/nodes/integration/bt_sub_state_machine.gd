@@ -1,3 +1,4 @@
+@icon("uid://cgl0i2mi5gg0b")
 class_name BTSubStateMachine
 extends BTNode
 

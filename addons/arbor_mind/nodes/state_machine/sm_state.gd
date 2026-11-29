@@ -1,3 +1,4 @@
+@icon("uid://dg5spmv503mms")
 @abstract
 class_name SMState
 extends Node

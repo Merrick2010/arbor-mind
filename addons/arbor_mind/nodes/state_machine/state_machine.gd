@@ -1,3 +1,4 @@
+@icon("uid://d1xnu4l7ukbfu")
 class_name StateMachine
 extends SMState
 
