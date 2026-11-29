@@ -1,3 +1,4 @@
+@icon("uid://duhlnp07isx55")
 @abstract
 class_name BTNode
 extends Node

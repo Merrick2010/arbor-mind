@@ -1,3 +1,4 @@
+@icon("uid://isy8bsvouexu")
 class_name Blackboard
 extends Resource
 

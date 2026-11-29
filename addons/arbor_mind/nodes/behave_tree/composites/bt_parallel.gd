@@ -1,3 +1,4 @@
+@icon("uid://cq5o35ody6sv0")
 class_name BTParallel
 extends BTNode
 

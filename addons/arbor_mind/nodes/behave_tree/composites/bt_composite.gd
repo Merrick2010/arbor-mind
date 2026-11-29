@@ -1,3 +1,4 @@
+@icon("uid://8rt725aock7a")
 @abstract
 class_name BTComposite
 extends BTNode

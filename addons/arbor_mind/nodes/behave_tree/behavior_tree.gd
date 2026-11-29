@@ -1,3 +1,4 @@
+@icon("uid://bno11nuxes0dj")
 class_name BehaviorTree
 extends Node
 

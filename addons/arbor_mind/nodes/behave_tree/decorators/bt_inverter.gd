@@ -1,3 +1,4 @@
+@icon("uid://ny76t86ta0n4")
 class_name BTInverter
 extends BTDecorator
 

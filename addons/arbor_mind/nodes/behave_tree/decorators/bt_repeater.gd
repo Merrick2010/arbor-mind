@@ -1,3 +1,4 @@
+@icon("uid://cyallwnxhev3a")
 class_name BTRepeater
 extends BTDecorator
 

@@ -1,3 +1,4 @@
+@icon("uid://b5yf2f1nvyhy1")
 class_name BTSelector
 extends BTComposite
 

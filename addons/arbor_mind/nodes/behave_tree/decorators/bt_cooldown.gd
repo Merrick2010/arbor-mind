@@ -1,3 +1,4 @@
+@icon("uid://c6v022qytppy4")
 class_name BTCooldown
 extends BTDecorator
 
