@@ -1,7 +1,10 @@
 # 图标来源
 
-本目录的 `.svg` 图标取自 [beehave](https://github.com/bitbrain/beehave) 的
-`addons/beehave/icons/`，按 MIT 协议使用：
+图标分两类：取自 beehave 的（沿用其配色与画面语言）与本项目手绘的。
+
+## 一、取自 beehave
+
+来源：<https://github.com/bitbrain/beehave> 的 `addons/beehave/icons/`，MIT 协议：
 
 ```
 MIT License
@@ -28,3 +31,17 @@ Copyright (c) 2023 bitbrain
 | `action.svg` | `bt_action.svg` | `BTAction` |
 | `condition.svg` | `bt_condition.svg` | `BTCondition` |
 | `blackboard.svg` | `blackboard.svg` | `Blackboard` |
+
+## 二、本项目手绘
+
+beehave 没有状态机语义的图标，以下 4 个按同一套配色与圆角语言新画，
+画布 18×18、`viewBox` 24×24：
+
+| 文件 | 对应类 | 画面 |
+|:--|:--|:--|
+| `state_machine.svg` | `StateMachine` | 紫色圆角描边容器 + 两个相连的实心点 |
+| `sm_state.svg` | `SMState` | 青色圆角方块 + 中心白点 |
+| `bt_state.svg` | `BTState` | 青色圆角方块 + 白色三节点树 |
+| `bt_sub_state_machine.svg` | `BTSubStateMachine` | 紫色圆角方块 + 白色“两状态相连”图形 |
+
+配色沿用 beehave：紫 `#c689ff`（容器 / 树）、青 `#46c0e1`（状态 / 单个节点）。
