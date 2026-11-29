@@ -24,6 +24,10 @@ window/size/viewport_height=960
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/arbor_mind/plugin.cfg")
+
 [gui]
 
 common/auto_focus_strategy=1
@@ -42,7 +46,3 @@ textures/canvas_textures/default_texture_filter=0
 rendering_device/driver.windows="d3d12"
 lights_and_shadows/multi_bounce_occlusion/enabled=true
 environment/defaults/default_clear_color=Color(0, 0, 0, 1)
-
-[editor_plugins]
-
-enabled=PackedStringArray("res://addons/arbor_mind/plugin.cfg")
