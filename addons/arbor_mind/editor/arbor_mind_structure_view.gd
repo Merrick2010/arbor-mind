@@ -22,13 +22,15 @@ const WARNING_COLOR := Color(1.0, 0.72, 0.3)
 ## 结构树控件。
 var _tree: Tree = null
 
-## 配置问题提示控件；没有问题时隐藏。
+## 配置问题提示控件。[br]
+## 没有问题时隐藏。
 var _warning_label: Label = null
 
 ## 当前展示的目标节点。
 var _target: Node = null
 
-## 是否正在重建结构树；重建期间忽略选中回调，避免递归重建检查器。
+## 是否正在重建结构树。[br]
+## 重建期间忽略选中回调，避免递归重建检查器。
 var _refreshing: bool = false
 
 func _init() -> void:
@@ -37,7 +39,8 @@ func _init() -> void:
 	_build_ui()
 
 
-## 指定要展示的节点并立即渲染；控件未进场景树时也能建行。
+## 指定要展示的节点并立即渲染。[br]
+## 控件未进场景树时也能建行。
 func setup(target: Node) -> void:
 	_target = target
 	refresh()

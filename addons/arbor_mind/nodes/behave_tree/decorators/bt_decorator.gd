@@ -31,7 +31,8 @@ func restart() -> void:
 		child.restart()
 
 
-## 返回唯一子节点；没有子节点时返回 null。
+## 返回唯一子节点。[br]
+## 没有子节点时返回 null。
 func get_child_node() -> BTNode:
 	var children := get_child_nodes()
 	if children.is_empty():

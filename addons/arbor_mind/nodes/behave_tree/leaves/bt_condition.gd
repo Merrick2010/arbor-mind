@@ -11,7 +11,8 @@ extends BTNode
 ##
 
 
-## 条件表达式；为空时改走 check。可直接使用变量 actor 与 blackboard。
+## 条件表达式。[br]
+## 为空时改走 check，可直接使用变量 actor 与 blackboard。
 @export_multiline var expression: String = ""
 
 
@@ -35,7 +36,8 @@ func tick(_delta: float) -> BTNode.Status:
 	return BTNode.Status.FAILURE
 
 
-## 返回条件是否成立；填了表达式就用表达式，否则调用 check。
+## 返回条件是否成立。[br]
+## 填了表达式就用表达式，否则调用 check。
 func evaluate() -> bool:
 	var source := expression.strip_edges()
 	if source.is_empty():
@@ -51,7 +53,8 @@ func evaluate() -> bool:
 	return false
 
 
-## 用代码判断条件；不填表达式时由子类覆写本方法。
+## 用代码判断条件。[br]
+## 不填表达式时由子类覆写本方法。
 func check() -> bool:
 	return true
 

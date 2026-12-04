@@ -24,7 +24,8 @@ const KIND_BEHAVIOR := "behavior"
 ## 行类别：行为树节点。
 const KIND_NODE := "node"
 
-## 各类节点对应的图标 uid；图标资源在 addons/arbor_mind/icons 下。
+## 各类节点对应的图标 uid。[br]
+## 图标资源在 addons/arbor_mind/icons 下。
 const ICONS := {
 	"StateMachine": "uid://d1xnu4l7ukbfu",
 	"SMState": "uid://dg5spmv503mms",
@@ -52,7 +53,8 @@ const ICONS := {
 static var _icon_cache: Dictionary[String, Texture2D] = {}
 
 
-## 构建结构行；目标不是状态机或行为树时返回空数组。
+## 构建结构行。[br]
+## 目标不是状态机或行为树时返回空数组。
 static func build_rows(target: Node) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	if target == null:
@@ -64,7 +66,8 @@ static func build_rows(target: Node) -> Array[Dictionary]:
 	return rows
 
 
-## 按节点类型收集配置问题；没有问题时返回空数组。
+## 按节点类型收集配置问题。[br]
+## 没有问题时返回空数组。
 static func check_node(node: Node) -> PackedStringArray:
 	if node is StateMachine:
 		return check_state_machine(node as StateMachine)
@@ -177,7 +180,8 @@ static func check_bt_sub_state_machine(node: BTSubStateMachine) -> PackedStringA
 	return warnings
 
 
-## 返回状态码的中文名称；-1 视为尚未执行。
+## 返回状态码的中文名称。[br]
+## -1 视为尚未执行。
 static func status_name(status: int) -> String:
 	match status:
 		BTNode.Status.SUCCESS:
@@ -189,7 +193,8 @@ static func status_name(status: int) -> String:
 	return "未执行"
 
 
-## 返回节点对应的图标；脚本没有登记图标时沿继承链向上找，找不到返回 null。
+## 返回节点对应的图标。[br]
+## 脚本没有登记图标时沿继承链向上找，找不到返回 null。
 static func icon_for(node: Node) -> Texture2D:
 	if node == null:
 		return null

@@ -11,10 +11,12 @@ extends SMState
 ##
 
 
-## 行为树返回 [code]SUCCESS[/code] 时要转移到的目标；留空则停留。
+## 行为树返回 [code]SUCCESS[/code] 时要转移到的目标。[br]
+## 留空则停留。
 @export var success_target: StringName = &""
 
-## 行为树返回 [code]FAILURE[/code] 时要转移到的目标；留空则停留。
+## 行为树返回 [code]FAILURE[/code] 时要转移到的目标。[br]
+## 留空则停留。
 @export var failure_target: StringName = &""
 
 ## 进入时是否重启行为树。

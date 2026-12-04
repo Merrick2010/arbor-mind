@@ -8,11 +8,13 @@ extends BTNode
 ## 组合节点基类。
 ##
 ## 按顺序驱动子节点，用 [code]reactive[/code] 一个开关表达两套语义：[br]
-## 关闭时记住续跑位置，等价于经典 Sequence/Selector；打开时每帧从头评估，等价于带守卫的响应式版本。
+## 关闭时记住续跑位置，等价于经典 Sequence/Selector。[br]
+## 打开时每帧从头评估，等价于带守卫的响应式版本。
 ##
 
 
-## 是否每帧从头重新评估；关闭时保留续跑位置。
+## 是否每帧从头重新评估。[br]
+## 关闭时保留续跑位置。
 @export var reactive: bool = false
 
 
@@ -20,7 +22,8 @@ extends BTNode
 var _cursor: int = 0
 
 
-## 当前仍在运行的子节点索引；-1 表示没有。
+## 当前仍在运行的子节点索引。[br]
+## -1 表示没有。
 var _running_index: int = -1
 
 
@@ -73,7 +76,8 @@ func restart() -> void:
 		child.restart()
 
 
-## 返回仍处于运行状态的子节点索引；没有时返回 -1。
+## 返回仍处于运行状态的子节点索引。[br]
+## 没有时返回 -1。
 func get_running_index() -> int:
 	return _running_index
 

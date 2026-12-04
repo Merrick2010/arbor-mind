@@ -11,7 +11,8 @@ extends BTDecorator
 ##
 
 
-## 重复次数；0 表示无限。
+## 重复次数。[br]
+## 0 表示无限。
 @export var repeat_times: int = 0
 
 

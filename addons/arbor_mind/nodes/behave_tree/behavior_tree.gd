@@ -7,11 +7,13 @@ extends Node
 ## 行为树根节点。
 ##
 ## 负责收集唯一的根子节点、按固定频率驱动、对外暴露运行状态。[br]
-## 单独使用时挂在场景里自行运行；被 BTState 持有时关闭自驱，改由状态推进。
+## 单独使用时挂在场景里自行运行。[br]
+## 被 BTState 持有时关闭自驱，改由状态推进。
 ##
 
 
-## 整棵树跑完（非 [code]RUNNING[/code]）时发出；[param status] 为最终状态码。
+## 整棵树跑完（非 [code]RUNNING[/code]）时发出。[br]
+## [param status] 为最终状态码。
 signal tree_finished(status: int)
 
 
@@ -26,13 +28,16 @@ enum ProcessThread {
 ## 行为树作用的角色节点，任务里需要的状态都挂在它身上。
 @export var actor: Node = null
 
-## 共享黑板；为空时自动新建一份。
+## 共享黑板。[br]
+## 为空时自动新建一份。
 @export var blackboard: Blackboard = null
 
-## 是否启用自动驱动；MANUAL 线程下只响应手动调用。
+## 是否启用自动驱动。[br]
+## MANUAL 线程下只响应手动调用。
 @export var enabled: bool = true
 
-## [code]tick[/code] 频率（Hz）；0 表示每帧都跑。
+## [code]tick[/code] 频率（Hz）。[br]
+## 0 表示每帧都跑。
 @export var tick_rate: float = 10.0
 
 ## 用哪个线程驱动。
@@ -78,7 +83,8 @@ func _get_configuration_warnings() -> PackedStringArray:
 	return ArborMindStructure.check_behavior_tree(self)
 
 
-## 推进一个时间片；按 [code]tick_rate[/code] 累积，未到间隔时直接返回。
+## 推进一个时间片。[br]
+## 按 [code]tick_rate[/code] 累积，未到间隔时直接返回。
 func advance(delta: float) -> void:
 	if not enabled:
 		return
@@ -123,14 +129,16 @@ func restart() -> void:
 	_accumulator = 0.0
 
 
-## 返回共享黑板；首次访问时自动创建，供节点在 _ready 之前也能取用。
+## 返回共享黑板。[br]
+## 首次访问时自动创建，供节点在 _ready 之前也能取用。
 func get_blackboard() -> Blackboard:
 	if blackboard == null:
 		blackboard = Blackboard.new()
 	return blackboard
 
 
-## 返回根节点；尚未收集时返回 null。
+## 返回根节点。[br]
+## 尚未收集时返回 null。
 func get_root_node() -> BTNode:
 	_ensure_root()
 	return _root
@@ -141,7 +149,8 @@ func get_last_status() -> BTNode.Status:
 	return _last_status
 
 
-## 返回当前正在运行的最深节点；整棵树未在运行时返回 null。
+## 返回当前正在运行的最深节点。[br]
+## 整棵树未在运行时返回 null。
 func find_running_node() -> BTNode:
 	_ensure_root()
 	if _root == null or _last_status != BTNode.Status.RUNNING:

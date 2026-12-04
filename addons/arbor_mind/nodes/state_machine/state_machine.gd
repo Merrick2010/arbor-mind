@@ -11,27 +11,32 @@ extends SMState
 ##
 
 
-## 直接子状态切换完成时发出；[param from] 在首次进入时为 null。
+## 直接子状态切换完成时发出。[br]
+## [param from] 在首次进入时为 null。
 signal state_changed(from: SMState, to: SMState, reason: StringName)
 
-## 转移请求无法解析时发出；[param message] 说明原因，便于定位写错的路径。
+## 转移请求无法解析时发出。[br]
+## [param message] 说明原因，便于定位写错的路径。
 signal transition_rejected(target: StringName, message: String)
 
 
-## 是否在进入场景树时自动启动；只有根状态机需要为 true。
+## 是否在进入场景树时自动启动。[br]
+## 只有根状态机需要为 true。
 @export var auto_start: bool = true
 
 ## 单帧内允许执行的转移次数上限，用于防止 [code]A→B→A[/code] 的死循环。
 @export var max_transitions_per_frame: int = 8
 
-## 共享黑板，可在检查器里直接编辑数据；通常只在根状态机上设置，子状态与子机自动继承。
+## 共享黑板，可在检查器里直接编辑数据。[br]
+## 通常只在根状态机上设置，子状态与子机自动继承。
 @export var blackboard: Blackboard = null
 
 
 ## 子状态索引，键为 [code]state_id[/code] 或节点名。
 var _children_by_id: Dictionary[StringName, SMState] = {}
 
-## 当前激活的直接子状态；未启动或已退出时为 null。
+## 当前激活的直接子状态。[br]
+## 未启动或已退出时为 null。
 var _active: SMState = null
 
 ## 待执行的转移请求，元素为 [code]{origin, target, payload}[/code]。
@@ -99,7 +104,8 @@ func start() -> void:
 	_switch_to(self, initial, &"start", null)
 
 
-## 立即退出当前激活链，回到未启动状态；之后可以再次 start。
+## 立即退出当前激活链，回到未启动状态。[br]
+## 之后可以再次 start。
 func stop() -> void:
 	if _active == null:
 		return
@@ -129,7 +135,8 @@ func advance_physics(delta: float) -> void:
 	_flush_pending()
 
 
-## 立即执行所有排队中的转移；正常流程由 advance 调用，一般无需手动触发。
+## 立即执行所有排队中的转移。[br]
+## 正常流程由 advance 调用，一般无需手动触发。
 func flush_transitions() -> void:
 	_flush_pending()
 
@@ -139,7 +146,8 @@ func get_active_state() -> SMState:
 	return _active
 
 
-## 返回当前激活路径最末端的叶子状态；未启动时为 null。
+## 返回当前激活路径最末端的叶子状态。[br]
+## 未启动时为 null。
 func get_active_leaf() -> SMState:
 	# 沿激活链一路向下，直到当前节点不再是状态机为止。
 	var cursor: SMState = _active
@@ -151,7 +159,8 @@ func get_active_leaf() -> SMState:
 	return cursor
 
 
-## 返回当前激活叶子的逻辑路径；未启动时返回空字符串。
+## 返回当前激活叶子的逻辑路径。[br]
+## 未启动时返回空字符串。
 func get_active_path() -> String:
 	var leaf := get_active_leaf()
 	if leaf == null:
@@ -165,7 +174,8 @@ func get_child_state(id: StringName) -> SMState:
 	return state
 
 
-## 返回所有直接子状态；顺序取决于字典遍历，调试与遍历场景使用。
+## 返回所有直接子状态。[br]
+## 顺序取决于字典遍历，调试与遍历场景使用。
 func get_child_states() -> Array[SMState]:
 	var states: Array[SMState] = []
 	for state in _children_by_id.values():
@@ -202,7 +212,8 @@ func get_root_machine() -> StateMachine:
 	return cursor
 
 
-## 判断当前激活叶子是否位于给定路径之下；路径可写相对或绝对形式。
+## 判断当前激活叶子是否位于给定路径之下。[br]
+## 路径可写相对或绝对形式。
 func is_in(path: StringName) -> bool:
 	var leaf := get_active_leaf()
 	if leaf == null:

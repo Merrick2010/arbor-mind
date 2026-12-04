@@ -9,10 +9,12 @@ extends SMState
 ##
 
 
-## 进入后停留多久自动转移；小于等于 0 时不自动转移。
+## 进入后停留多久自动转移。[br]
+## 小于等于 0 时不自动转移。
 @export var auto_exit_after: float = 0.0
 
-## 自动转移的目标；写 &"^" 表示把控制权交还父状态机。
+## 自动转移的目标。[br]
+## 写 &"^" 表示把控制权交还父状态机。
 @export var auto_exit_target: StringName = &""
 
 

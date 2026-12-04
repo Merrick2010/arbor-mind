@@ -23,28 +23,33 @@ enum Status {
 ## 所属行为树，由根节点收集子节点时写入。
 var _tree: BehaviorTree = null
 
-## 最近一次 [code]tick[/code] 得到的状态码；-1 表示该节点还没有执行过，仅供调试界面读取。
+## 最近一次 [code]tick[/code] 得到的状态码。[br]
+## -1 表示该节点还没有执行过，仅供调试界面读取。
 var _debug_status: int = -1
 
 
-## 在编辑器中给出结构提示；对子节点有要求的节点覆写本方法。
+## 在编辑器中给出结构提示。[br]
+## 对子节点有要求的节点覆写本方法。
 func _get_configuration_warnings() -> PackedStringArray:
 	return PackedStringArray()
 
 
-## 返回所属行为树；未挂到树上时为 null。
+## 返回所属行为树。[br]
+## 未挂到树上时为 null。
 func get_behavior_tree() -> BehaviorTree:
 	return _tree
 
 
-## 返回行为树绑定的角色节点；未配置时为 null。
+## 返回行为树绑定的角色节点。[br]
+## 未配置时为 null。
 func get_actor() -> Node:
 	if _tree == null:
 		return null
 	return _tree.actor
 
 
-## 返回行为树绑定的黑板；未配置时为 null。
+## 返回行为树绑定的黑板。[br]
+## 未配置时为 null。
 func get_blackboard() -> Blackboard:
 	if _tree == null:
 		return null
@@ -60,19 +65,22 @@ func get_child_nodes() -> Array[BTNode]:
 	return nodes
 
 
-## 执行一次 [code]tick[/code] 并返回状态码；组合、装饰、叶子节点均覆写本方法。
+## 执行一次 [code]tick[/code] 并返回状态码。[br]
+## 组合、装饰、叶子节点均覆写本方法。
 func tick(_delta: float) -> Status:
 	return Status.FAILURE
 
 
-## 执行一次 [code]tick[/code] 并记录状态码；父节点驱动子节点时走这里，调试界面才能读到结果。
+## 执行一次 [code]tick[/code] 并记录状态码。[br]
+## 父节点驱动子节点时走这里，调试界面才能读到结果。
 func _tick_tracked(delta: float) -> Status:
 	var status := tick(delta)
 	_debug_status = int(status)
 	return status
 
 
-## 返回最近一次 [code]tick[/code] 的状态码；-1 表示该节点还没有执行过。
+## 返回最近一次 [code]tick[/code] 的状态码。[br]
+## -1 表示该节点还没有执行过。
 func get_debug_status() -> int:
 	return _debug_status
 
@@ -82,12 +90,14 @@ func before_run() -> void:
 	pass
 
 
-## 每次 [code]tick[/code] 结束后调用；与 before_run 成对，用于收尾。
+## 每次 [code]tick[/code] 结束后调用。[br]
+## 与 before_run 成对，用于收尾。
 func after_run() -> void:
 	pass
 
 
-## 中断本节点；组合与装饰节点需要继续向下传播。
+## 中断本节点。[br]
+## 组合与装饰节点需要继续向下传播。
 func interrupt() -> void:
 	pass
 

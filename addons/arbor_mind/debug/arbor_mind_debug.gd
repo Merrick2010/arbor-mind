@@ -10,10 +10,12 @@ extends Node
 ##
 
 
-## 消息前缀；编辑器侧据此捕获快照、指令与回执。
+## 消息前缀。[br]
+## 编辑器侧据此捕获快照、指令与回执。
 const CAPTURE_NAME: StringName = &"arbor_mind"
 
-## 快照协议版本；面板与服务端必须一致。
+## 快照协议版本。[br]
+## 面板与服务端必须一致。
 const PROTOCOL_VERSION: int = 1
 
 ## 两次自动推送之间的间隔（秒）。
@@ -27,7 +29,8 @@ const HUB_NAME: StringName = &"ArborMindDebugHub"
 var _accumulator: float = 0.0
 
 
-## 确保调试中枢存在；调试器未连接或场景树未就绪时静默返回。
+## 确保调试中枢存在。[br]
+## 调试器未连接或场景树未就绪时静默返回。
 static func ensure_runtime() -> void:
 	if not EngineDebugger.is_active():
 		return
@@ -88,7 +91,8 @@ static func flatten_board(board: Blackboard) -> Dictionary:
 	return result
 
 
-## 执行编辑器下发的指令并返回回执；失败时带上原因。
+## 执行编辑器下发的指令并返回回执。[br]
+## 失败时带上原因。
 static func apply_command(root: Node, command: Dictionary) -> Dictionary:
 	var op := String(command.get("op", ""))
 	match op:

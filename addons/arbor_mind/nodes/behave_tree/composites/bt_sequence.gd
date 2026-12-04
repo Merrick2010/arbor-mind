@@ -7,7 +7,8 @@ extends BTComposite
 ## 顺序节点。
 ##
 ## 子节点依次成功才算成功，任一失败立即失败并重置续跑位置。[br]
-## 关闭 [code]reactive[/code] 时是经典 Sequence（记住跑到哪）；打开时每帧从头评估。
+## 关闭 [code]reactive[/code] 时是经典 Sequence（记住跑到哪）。[br]
+## 打开时每帧从头评估。
 ##
 
 

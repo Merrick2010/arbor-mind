@@ -20,12 +20,14 @@ extends Resource
 @export var board_content: Dictionary[String, Variant] = {}
 
 
-## 用一份初始数据创建黑板；参数为空表示空黑板。
+## 用一份初始数据创建黑板。[br]
+## 参数为空表示空黑板。
 func _init(initial_content: Dictionary[String, Variant] = {}) -> void:
 	board_content = initial_content
 
 
-## 写入一个值；路径上缺失的层级会自动创建。
+## 写入一个值。[br]
+## 路径上缺失的层级会自动创建。
 func set_value(path: String, value: Variant) -> void:
 	var keys := path.split("/", false)
 	if keys.is_empty():
@@ -41,7 +43,8 @@ func set_value(path: String, value: Variant) -> void:
 	cursor[keys[keys.size() - 1]] = value
 
 
-## 读取一个值；路径不存在时返回 default_value。
+## 读取一个值。[br]
+## 路径不存在时返回 default_value。
 func get_value(path: String, default_value: Variant = null) -> Variant:
 	# 任意一层不是字典或缺少键，都视为路径不存在。
 	var cursor: Variant = board_content
@@ -65,7 +68,8 @@ func has_value(path: String) -> bool:
 	return true
 
 
-## 删除一个值；路径不存在时静默返回。
+## 删除一个值。[br]
+## 路径不存在时静默返回。
 func erase_value(path: String) -> void:
 	var keys := path.split("/", false)
 	if keys.is_empty():

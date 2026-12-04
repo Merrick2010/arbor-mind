@@ -277,7 +277,8 @@ class ProbeAction extends BTAction:
 	## 本次要返回的结果。
 	var result: BTNode.Status = BTNode.Status.SUCCESS
 
-	## 需要跑几帧才给出结果；0 表示第一次就返回。
+	## 需要跑几帧才给出结果。[br]
+	## 0 表示第一次就返回。
 	var finish_after: int = 0
 
 	## 被驱动的次数。

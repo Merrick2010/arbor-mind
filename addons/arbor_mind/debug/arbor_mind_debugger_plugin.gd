@@ -9,7 +9,8 @@ extends EditorDebuggerPlugin
 ##
 
 
-## 面板脚本；面板只在编辑器里存在，因此不注册为全局类。
+## 面板脚本。[br]
+## 面板只在编辑器里存在，因此不注册为全局类。
 const PANEL_SCRIPT := preload("res://addons/arbor_mind/debug/arbor_mind_debug_panel.gd")
 
 

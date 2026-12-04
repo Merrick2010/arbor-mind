@@ -16,10 +16,12 @@ const DEBUGGER_SCRIPT := preload("res://addons/arbor_mind/debug/arbor_mind_debug
 const INSPECTOR_SCRIPT := preload("res://addons/arbor_mind/editor/arbor_mind_inspector_plugin.gd")
 
 
-## 调试通道实例；注册与注销都要用同一个对象。
+## 调试通道实例。[br]
+## 注册与注销都要用同一个对象。
 var _debugger: EditorDebuggerPlugin = null
 
-## 检查器插件实例；注册与注销都要用同一个对象。
+## 检查器插件实例。[br]
+## 注册与注销都要用同一个对象。
 var _inspector: EditorInspectorPlugin = null
 
 

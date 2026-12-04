@@ -11,7 +11,8 @@ extends BTDecorator
 ##
 
 
-## 最大尝试次数；0 表示不限。
+## 最大尝试次数。[br]
+## 0 表示不限。
 @export var max_attempts: int = 3
 
 
