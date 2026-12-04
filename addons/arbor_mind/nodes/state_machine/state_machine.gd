@@ -24,6 +24,9 @@ signal transition_rejected(target: StringName, message: String)
 ## 单帧内允许执行的转移次数上限，用于防止 A→B→A 的死循环。
 @export var max_transitions_per_frame: int = 8
 
+## 共享黑板，可在检查器里直接编辑数据；通常只在根状态机上设置，子状态与子机自动继承。
+@export var blackboard: Blackboard = null
+
 
 ## 子状态索引，键为 state_id 或节点名。
 var _children_by_id: Dictionary[StringName, SMState] = {}
@@ -41,6 +44,9 @@ var _transitions_this_frame: int = 0
 func _ready() -> void:
 	# 调试器连接时才创建上报中枢，正式包里这一次调用会立刻返回。
 	ArborMindDebug.ensure_runtime()
+	# 检查器里指定的黑板先落地，随后收集子状态时才能一并下发；代码里已指定时以代码为准。
+	if _blackboard == null and blackboard != null:
+		set_blackboard(blackboard)
 	_collect_children()
 	# 嵌套状态机只负责收集子状态，tick 统一由根机向下驱动。
 	if get_parent() is StateMachine:
@@ -73,6 +79,8 @@ func request_transition(target: StringName, payload: Variant = null) -> void:
 ## 启动状态机，进入初始子状态。
 func start() -> void:
 	# 纯代码搭树时 _ready 可能尚未触发，这里按需收集一次。
+	if _blackboard == null and blackboard != null:
+		set_blackboard(blackboard)
 	if _children_by_id.is_empty():
 		_collect_children()
 	if _active != null:

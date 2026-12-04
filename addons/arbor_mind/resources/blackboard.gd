@@ -11,10 +11,12 @@ extends Resource
 
 
 ## 底层数据，按嵌套字典组织。
-var board_content: Dictionary = {}
+## 设计期可直接在检查器里增删键值，运行时改的是同一份数据。
+@export var board_content: Dictionary[String, Variant] = {}
 
 
-func _init(initial_content: Dictionary = {}) -> void:
+## 用一份初始数据创建黑板；参数为空表示空黑板。
+func _init(initial_content: Dictionary[String, Variant] = {}) -> void:
 	board_content = initial_content
 
 
