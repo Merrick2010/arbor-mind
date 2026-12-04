@@ -1,0 +1,215 @@
+# ArborMind
+
+Godot 4 的分层状态机与行为树插件：纯节点搭建、路径式转移、共享黑板，附带检查器结构视图与运行时调试面板。
+
+- 状态机与行为树各自独立可用，也可以互相嵌套
+- 状态机支持多层嵌套、事件冒泡、以及把控制权交还父级的 `^` 转移
+- 行为树支持响应式/记忆式两种语义、五种装饰器、表达式条件
+- 黑板是普通资源，可在检查器里直接编辑，运行时也能改
+- 编辑器里能在检查器顶部看结构树，在调试器面板里改值、暂停、单步
+
+## 环境要求
+
+| 项目 | 要求 |
+|:--|:--|
+| Godot | 4.5 及以上（用到 `@abstract`） |
+| 开发与验证环境 | `4.8.rc1.official` |
+| 脚本语言 | 仅 GDScript，无原生模块、无第三方依赖 |
+
+## 安装
+
+把 `addons/arbor_mind/` 整个目录复制到你项目的 `res://addons/` 下，然后在 **项目 → 项目设置 → 插件** 里勾选 ArborMind。
+
+等价的 `project.godot` 配置：
+
+```ini
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/arbor_mind/plugin.cfg")
+```
+
+首次打开项目后让编辑器完成一次导入（命令行下是 `godot --headless --path . --editor --quit`），否则 `--script` 模式下会报 `Could not find base class`。
+
+## 状态机
+
+状态机是普通节点，状态是它的直接子节点；**状态机本身也是状态**，所以可以层层嵌套。
+
+```
+Player (StateMachine)
+├── Locomotion (StateMachine, is_initial = true)
+│   ├── Idle (SMState 子类, is_initial = true)
+│   ├── Move (SMState 子类)
+│   └── Air  (SMState 子类)
+└── Combat (StateMachine)
+    ├── None   (is_initial = true)
+    └── Attack (SMState 子类)
+```
+
+写一个状态，只要继承 `SMState` 并覆写需要的钩子：
+
+```gdscript
+class_name MoveState
+extends SMState
+
+
+func enter(from: SMState, _payload: Variant) -> void:
+	var previous := "null" if from == null else from.get_state_path()
+	print("进入 ", get_state_path(), "，来自 ", previous)
+
+
+func tick(delta: float) -> void:
+	pass
+```
+
+转移有四种写法，都走 `request_transition()`：
+
+```gdscript
+request_transition(&"Move")             # 同级：交给所在状态机
+request_transition(&"Locomotion/Move")  # 相对路径：从所在状态机往下找
+request_transition(&"/Combat/Attack")   # 绝对路径：从根机往下找
+request_transition(&"^")                # 交还父级：退出当前所在这台状态机
+```
+
+转移不会立刻生效，而是排到**帧末**统一执行，并且只对变化的那一段做 exit / enter——共用的父状态不会重启。根状态机在 `_ready` 里自动 `start()` 并自行 tick，嵌套状态机由父级驱动，不会重复推进。
+
+常用查询：`get_active_path()`、`get_active_leaf()`、`is_in(&"/Locomotion")`、`send_event()`。
+
+## 行为树
+
+行为树的根是 `BehaviorTree`，下面挂组合、装饰、叶子三类节点。状态码统一为 `SUCCESS` / `FAILURE` / `RUNNING`。
+
+```
+Enemy (BehaviorTree, actor = ../Body, tick_rate = 10)
+└── Root (BTSelector, reactive = true)
+    ├── Chase (BTSequence, reactive = true)
+    │   ├── HasTarget (BTCondition, expression = "blackboard.get_value(\"has_target\", false)")
+    │   └── ChaseAction
+    └── Patrol
+```
+
+写一个动作叶子：
+
+```gdscript
+class_name ChaseAction
+extends BTAction
+
+
+@export var speed: float = 220.0
+
+
+func tick(delta: float) -> BTNode.Status:
+	var actor := get_actor() as Node2D
+	actor.position = actor.position.move_toward(Vector2.ZERO, speed * delta)
+	return BTNode.Status.RUNNING
+```
+
+条件叶子有两种写法：在检查器里填 `expression`（可直接用 `actor` 与 `blackboard` 两个变量），或者继承 `BTCondition` 覆写 `check()`：
+
+```gdscript
+class_name LowHealth
+extends BTCondition
+
+
+func check() -> bool:
+	return int(get_blackboard().get_value("hp", 100)) < 30
+```
+
+组合节点只有三个：`BTSequence`、`BTSelector`、`BTParallel`。`reactive` 开关决定"记住续跑位置"还是"每帧从头重评"——打开 `reactive` 就是带守卫的响应式版本，不需要另换一种节点类型。
+
+装饰器五种：`BTInverter`、`BTFailer`、`BTRepeater`、`BTRetry`、`BTCooldown`。
+
+## 把两者结合起来
+
+两个方向都支持，组合方式就是普通节点嵌套：
+
+| 方向 | 节点 | 用途 |
+|:--|:--|:--|
+| 状态里挂树 | `BTState extends SMState` | 进入状态就跑一棵树，树结束（`SUCCESS` / `FAILURE`）时按配置的目标转移 |
+| 树里挂状态机 | `BTSubStateMachine extends BTNode` | 树的一个分支交给子状态机跑，走到 `done_path` 判成功、`fail_path` 判失败 |
+
+```gdscript
+# BTState：success_target / failure_target 填目标路径，留空表示停留
+# BTSubStateMachine：done_path / fail_path 填子状态机里的路径
+```
+
+## 黑板
+
+`Blackboard` 是一个 `Resource`，键用 `/` 表示层级：
+
+```gdscript
+var board := Blackboard.new()
+board.set_value("player/hp", 100)
+board.get_value("player/hp")             # 100
+board.has_value("player/mp")             # false
+```
+
+因为 `board_content` 是 `@export` 的，可以直接在检查器里编辑字典；状态机与行为树都有 `blackboard` 槽位，下发后子状态、子机、叶子节点都能取到同一份数据。
+
+## 编辑器里能做什么
+
+- **结构视图**：选中状态机或行为树，检查器顶部出现「结构」树，带类型图标、激活路径与运行状态（运行中才有）。点击某一行会跳到对应节点。
+- **配置警告**：缺初始状态、`state_id` 重复、组合节点没有子节点、`BTState` 没挂树等问题会在场景树里标黄三角，并在检查器里列出文字说明。
+- **调试面板**（需要 F5 带调试运行）：底部「调试器」面板新增 `ArborMind` 标签页，左侧看状态机/行为树的实时结构与状态码，右侧可以改黑板数值、发起转移、开关行为树、暂停、单步、求值表达式。
+
+## 运行内置自检
+
+```bash
+# 首次先让编辑器导入一次
+godot --headless --path . --editor --quit
+
+godot --headless --path . --script res://tests/fsm_selftest.gd                # 状态机 16 项
+godot --headless --path . --script res://tests/bt_selftest.gd                 # 行为树 30 项
+godot --headless --path . --script res://tests/debug_selftest.gd              # 调试数据层 44 项
+godot --headless --path . --script res://tests/blackboard_selftest.gd         # 黑板 23 项
+godot --headless --path . --script res://tests/editor_structure_selftest.gd   # 结构视图 38 项
+```
+
+两个演示场景：
+
+```bash
+godot --headless --path . --fixed-fps 60 --quit-after 400 res://demo/hsm_demo.tscn
+godot --headless --path . --fixed-fps 60 --quit-after 400 res://demo/bt_demo/bt_demo.tscn
+```
+
+`--quit-after` 需要配 `--fixed-fps`，否则无头模式下时间几乎不前进，看不到状态切换。
+
+## 目录结构
+
+```
+addons/arbor_mind/
+├── arbor_mind.gd              # EditorPlugin 入口：注册调试器与检查器插件
+├── plugin.cfg
+├── icon.png
+├── nodes/
+│   ├── state_machine/         # SMState、StateMachine
+│   ├── behave_tree/           # 行为树根节点与节点基类
+│   │   ├── composites/        # 顺序 / 选择 / 并行
+│   │   ├── decorators/        # 反相、失败、重复、重试、冷却
+│   │   └── leaves/            # 动作与条件
+│   └── integration/           # BTState、BTSubStateMachine
+├── resources/blackboard.gd    # Blackboard
+├── editor/                    # 检查器结构视图与配置检查
+├── debug/                     # 运行时调试中枢、编辑器面板
+└── icons/                     # 节点图标与来源说明（NOTICE.md）
+
+demo/                          # 状态机演示、行为树演示
+tests/                         # 五套无头自检
+docs/使用参考.md               # 完整使用文档
+```
+
+## 已知限制
+
+- 结构视图不会自动刷新，切走再切回来或点「刷新」才会重建。
+- 调试面板只在编辑器 F5 调试运行时有效，导出的正式包不会启用。
+- 编辑器里脚本是占位实例，只能读写属性、不能调用实例方法，因此结构视图只读属性；节点脚本不必加 `@tool`。
+- 没有 GraphEdit 节点图视图；状态机与行为树都按树形结构展示。
+
+## 文档
+
+- [使用参考](docs/使用参考.md)：安装、逐项 API、编辑器搭建、手写 `.tscn`、FAQ、API 速查
+- [图标来源](addons/arbor_mind/icons/NOTICE.md)
+
+## 致谢与许可
+
+- 行为树图标取自 [beehave](https://github.com/bitbrain/beehave)（MIT，Copyright (c) 2023 bitbrain），状态机相关图标为本项目手绘，明细见 [NOTICE.md](addons/arbor_mind/icons/NOTICE.md)。
+- 代码部分尚未附带许可文件；在补充之前，请按仓库所有者的授权方式使用。
