@@ -104,6 +104,10 @@ func _populate(parent: TreeItem, row: Dictionary) -> TreeItem:
 	if bool(row.get("warning", false)):
 		item.set_custom_color(0, WARNING_COLOR)
 	item.set_text(0, String(row.get("label", "")))
+	var icon := ArborMindStructure.icon_for(row.get("node"))
+	if icon != null:
+		item.set_icon(0, icon)
+		item.set_icon_max_width(0, 16)
 	item.set_text(1, _detail_text(row))
 	item.set_metadata(0, row.get("node"))
 	item.set_tooltip_text(0, String(row.get("path", "")))

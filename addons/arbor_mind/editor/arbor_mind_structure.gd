@@ -24,6 +24,34 @@ const KIND_BEHAVIOR := "behavior"
 ## 行类别：行为树节点。
 const KIND_NODE := "node"
 
+## 各类节点对应的图标 uid；图标资源在 addons/arbor_mind/icons 下。
+const ICONS := {
+	"StateMachine": "uid://d1xnu4l7ukbfu",
+	"SMState": "uid://dg5spmv503mms",
+	"BTState": "uid://msj4uqfl8scg",
+	"BTSubStateMachine": "uid://cgl0i2mi5gg0b",
+	"BehaviorTree": "uid://bno11nuxes0dj",
+	"BTNode": "uid://duhlnp07isx55",
+	"BTComposite": "uid://8rt725aock7a",
+	"BTSequence": "uid://b68dt1f7flm4a",
+	"BTSelector": "uid://b5yf2f1nvyhy1",
+	"BTParallel": "uid://cq5o35ody6sv0",
+	"BTDecorator": "uid://ceikvbd3f7pk1",
+	"BTInverter": "uid://ny76t86ta0n4",
+	"BTFailer": "uid://butefabyckp1p",
+	"BTRepeater": "uid://cyallwnxhev3a",
+	"BTRetry": "uid://dqj4mt642rkar",
+	"BTCooldown": "uid://c6v022qytppy4",
+	"BTAction": "uid://dihv02evvesxv",
+	"BTCondition": "uid://73rddsuhbejn",
+	"Blackboard": "uid://isy8bsvouexu",
+}
+
+
+## 图标缓存，键是图标 uid。
+static var _icon_cache: Dictionary[String, Texture2D] = {}
+
+
 ## 构建结构行；目标不是状态机或行为树时返回空数组。
 static func build_rows(target: Node) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
@@ -159,6 +187,19 @@ static func status_name(status: int) -> String:
 		BTNode.Status.RUNNING:
 			return "运行中"
 	return "未执行"
+
+
+## 返回节点对应的图标；脚本没有登记图标时沿继承链向上找，找不到返回 null。
+static func icon_for(node: Node) -> Texture2D:
+	if node == null:
+		return null
+	var script: Script = node.get_script() as Script
+	while script != null:
+		var name := String(script.get_global_name())
+		if ICONS.has(name):
+			return _load_icon(ICONS[name])
+		script = script.get_base_script()
+	return null
 
 
 ## 返回节点显示用的类型名：优先脚本的全局类名，其次脚本文件名，最后引擎类名。
@@ -341,6 +382,19 @@ static func _text(node: Node, property: String) -> String:
 	if value is String:
 		return value
 	return ""
+
+
+static func _load_icon(uid: String) -> Texture2D:
+	if _icon_cache.has(uid):
+		var cached: Texture2D = _icon_cache[uid]
+		# 图标重新导入后旧纹理可能已释放，缓存要跟着失效。
+		if is_instance_valid(cached):
+			return cached
+		_icon_cache.erase(uid)
+	var texture := ResourceLoader.load(uid) as Texture2D
+	if texture != null:
+		_icon_cache[uid] = texture
+	return texture
 
 
 static func _parse_expression(source: String) -> bool:

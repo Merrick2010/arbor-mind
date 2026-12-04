@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_test_behavior_rows()
 	_test_behavior_warnings()
 	_test_view()
+	_test_icons()
 	print("---- %d passed, %d failed ----" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -127,6 +128,8 @@ func _test_view() -> void:
 	_check(tree != null and tree.get_root() != null, "结构树已建立根节点")
 	_check(tree.get_root().get_child_count() == 1, "结构树只有一个顶层行")
 	var top := tree.get_root().get_child(0)
+	_check(top.get_icon(0) != null, "结构行带上了图标")
+	_check(top.get_icon_max_width(0) == 16, "图标宽度限制为 16")
 	_check(top.get_child_count() == 2, "顶层行挂了两台子机")
 	view.node_selected.connect(_on_view_selected)
 	view.node_selected.connect(_count_selection)
@@ -137,6 +140,23 @@ func _test_view() -> void:
 	view.refresh()
 	_check(_selection_count == 1, "刷新结构树不会顺带发出跳转信号")
 	view.queue_free()
+	machine.free()
+
+
+func _test_icons() -> void:
+	print("[6] 结构图标")
+	var machine := _build_machine()
+	_check(ArborMindStructure.icon_for(machine) != null, "状态机有图标")
+	_check(ArborMindStructure.icon_for(machine.get_child(0)) != null, "子状态有图标")
+	var sequence := BTSequence.new()
+	_check(ArborMindStructure.icon_for(sequence) != null, "顺序节点有图标")
+	var custom := ChaseActionProbe.new()
+	_check(ArborMindStructure.icon_for(custom) != null, "自定义动作沿用基类图标")
+	var plain := Node.new()
+	_check(ArborMindStructure.icon_for(plain) == null, "普通节点没有图标")
+	plain.free()
+	sequence.free()
+	custom.free()
 	machine.free()
 
 
@@ -228,3 +248,8 @@ class ProbeAction extends BTAction:
 	## 覆写基类：始终返回运行中。
 	func tick(_delta: float) -> BTNode.Status:
 		return BTNode.Status.RUNNING
+
+
+## 自检用的自定义动作，用来确认图标沿继承链回退。
+class ChaseActionProbe:
+	extends BTAction
