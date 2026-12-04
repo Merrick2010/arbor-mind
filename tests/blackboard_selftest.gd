@@ -18,6 +18,7 @@ var _failures: int = 0
 
 func _initialize() -> void:
 	_test_exported()
+	_test_initial_content()
 	_test_instance_isolation()
 	_test_nested_access()
 	_test_inspector_write()
@@ -35,6 +36,12 @@ func _test_exported() -> void:
 		if prop.name == "board_content" and prop.usage & PROPERTY_USAGE_EDITOR:
 			exported = true
 	_check(exported, "board_content 应导出到检查器")
+
+
+func _test_initial_content() -> void:
+	var board := Blackboard.new({"hp": 7, "name": "hero"})
+	_check(board.get_value("hp") == 7, "构造参数里的整数应可直接读取")
+	_check(board.get_value("name") == "hero", "构造参数里的字符串应可直接读取")
 
 
 func _test_instance_isolation() -> void:
