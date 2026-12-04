@@ -6,11 +6,16 @@ extends Resource
 ##
 ## 状态机与行为树共用的数据容器。
 ##
-## 键用 "/" 分隔层级，"player/hp" 等价于 board_content["player"]["hp"]。
+## 键用 [code]/[/code] 分隔层级，常用写法如下：[br]
+## [codeblock]
+## board.set_value("player/hp", 10)
+## if board.has_value("player/hp"):
+##     print(board.get_value("player/hp"))  # 10
+## [/codeblock]
 ##
 
 
-## 底层数据，按嵌套字典组织。
+## 底层数据，按嵌套字典组织。[br]
 ## 设计期可直接在检查器里增删键值，运行时改的是同一份数据。
 @export var board_content: Dictionary[String, Variant] = {}
 

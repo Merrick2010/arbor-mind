@@ -4,7 +4,7 @@ extends SceneTree
 ##
 ## 行为树无头自检。
 ##
-## 覆盖组合、装饰、叶子、条件表达式与状态机集成，失败时以非 0 退出。
+## 覆盖组合、装饰、叶子、条件表达式与状态机集成，失败时以非 0 退出。[br]
 ## 运行：godot --headless --path . --script res://tests/bt_selftest.gd
 ##
 

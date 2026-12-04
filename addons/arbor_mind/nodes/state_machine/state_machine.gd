@@ -6,38 +6,38 @@ extends SMState
 ##
 ## 状态机。
 ##
-## 本身也是一个状态，因此可以在任意层级嵌套。
-## 负责收集子状态、解析转移目标、按最近公共祖先切换，并向下驱动 tick。
+## 本身也是一个状态，因此可以在任意层级嵌套。[br]
+## 负责收集子状态、解析转移目标、按最近公共祖先切换，并向下驱动 [code]tick[/code]。
 ##
 
 
-## 直接子状态切换完成时发出；from 在首次进入时为 null。
+## 直接子状态切换完成时发出；[param from] 在首次进入时为 null。
 signal state_changed(from: SMState, to: SMState, reason: StringName)
 
-## 转移请求无法解析时发出，便于定位写错的路径。
+## 转移请求无法解析时发出；[param message] 说明原因，便于定位写错的路径。
 signal transition_rejected(target: StringName, message: String)
 
 
 ## 是否在进入场景树时自动启动；只有根状态机需要为 true。
 @export var auto_start: bool = true
 
-## 单帧内允许执行的转移次数上限，用于防止 A→B→A 的死循环。
+## 单帧内允许执行的转移次数上限，用于防止 [code]A→B→A[/code] 的死循环。
 @export var max_transitions_per_frame: int = 8
 
 ## 共享黑板，可在检查器里直接编辑数据；通常只在根状态机上设置，子状态与子机自动继承。
 @export var blackboard: Blackboard = null
 
 
-## 子状态索引，键为 state_id 或节点名。
+## 子状态索引，键为 [code]state_id[/code] 或节点名。
 var _children_by_id: Dictionary[StringName, SMState] = {}
 
 ## 当前激活的直接子状态；未启动或已退出时为 null。
 var _active: SMState = null
 
-## 待执行的转移请求，元素为 {origin, target, payload}。
+## 待执行的转移请求，元素为 [code]{origin, target, payload}[/code]。
 var _pending: Array[Dictionary] = []
 
-## 本次 tick 内已执行的转移次数。
+## 本次 [code]tick[/code] 内已执行的转移次数。
 var _transitions_this_frame: int = 0
 
 
@@ -114,7 +114,7 @@ func stop() -> void:
 	_pending.clear()
 
 
-## 执行一次逻辑帧：链式 tick，随后执行排队中的转移。
+## 执行一次逻辑帧：链式 [code]tick[/code]，随后执行排队中的转移。
 func advance(delta: float) -> void:
 	_transitions_this_frame = 0
 	# 先 tick 再执行转移，本次 tick 看到的仍是转移前的状态。
@@ -173,7 +173,7 @@ func get_child_states() -> Array[SMState]:
 	return states
 
 
-## 返回初始子状态：优先 is_initial，其次回退到第一个子状态。
+## 返回初始子状态：优先 [code]is_initial[/code]，其次回退到第一个子状态。
 func get_initial_child() -> SMState:
 	var first: SMState = null
 	for child in _children_by_id.values():

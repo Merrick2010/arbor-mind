@@ -4,7 +4,7 @@ extends SceneTree
 ##
 ## 调试面板数据层自检。
 ##
-## 构造状态机与行为树，验证快照结构、黑板摊平与编辑器指令的执行结果。
+## 构造状态机与行为树，验证快照结构、黑板摊平与编辑器指令的执行结果。[br]
 ## 运行：godot --headless --path . --script res://tests/debug_selftest.gd
 ##
 
@@ -299,9 +299,9 @@ func _assert_equal(actual: Variant, expected: Variant, message: String) -> void:
 	print("FAIL: %s（期望 %s，实际 %s）" % [message, expected, actual])
 
 
-## 自检用的空状态，记录 tick 次数。
+## 自检用的空状态，记录 [code]tick[/code] 次数。
 class ProbeState extends SMState:
-	## tick 次数。
+	## [code]tick[/code] 次数。
 	var tick_count: int = 0
 
 
@@ -324,7 +324,7 @@ class ProbeAction extends BTAction:
 	## 返回值。
 	var result: BTNode.Status = BTNode.Status.RUNNING
 
-	## tick 次数。
+	## [code]tick[/code] 次数。
 	var runs: int = 0
 
 

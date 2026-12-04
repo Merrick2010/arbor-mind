@@ -4,7 +4,7 @@ extends SceneTree
 ##
 ## 状态机无头自检。
 ##
-## 构造两层状态机，逐条验证转移语义。
+## 构造两层状态机，逐条验证转移语义。[br]
 ## 运行：godot --headless --path . --script res://tests/fsm_selftest.gd
 ##
 
@@ -125,7 +125,7 @@ func _on_rejected(target: StringName, message: String) -> void:
 
 
 ##
-## 探针状态：只记录 enter/exit/tick 次数，用于断言切换语义。
+## 探针状态：只记录 enter/exit/[code]tick[/code] 次数，用于断言切换语义。
 ##
 
 class ProbeState extends SMState:

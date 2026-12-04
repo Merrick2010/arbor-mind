@@ -6,8 +6,8 @@ extends BTDecorator
 ##
 ## 重复器。
 ##
-## 把子节点连续执行指定次数，期间持续返回 RUNNING。
-## repeat_times 为 0 表示无限重复，配合选择器可实现循环巡逻。
+## 把子节点连续执行指定次数，期间持续返回 [code]RUNNING[/code]。[br]
+## [code]repeat_times[/code] 为 0 表示无限重复，配合选择器可实现循环巡逻。
 ##
 
 

@@ -54,8 +54,8 @@ func get_blackboard() -> Blackboard:
 	return _blackboard
 
 
-## 请求切换状态。
-## 请求只入队，由根状态机在本次 tick 末尾统一执行。
+## 请求切换状态。[br]
+## 请求只入队，由根状态机在本次 [code]tick[/code] 末尾统一执行。
 func request_transition(target: StringName, payload: Variant = null) -> void:
 	if _machine == null:
 		push_error("SMState: 状态 %s 不属于任何状态机，无法转移" % get_state_path())
@@ -73,12 +73,12 @@ func exit(_to: SMState, _reason: StringName) -> void:
 	pass
 
 
-## 逻辑帧；链式 tick 时父状态先于子状态。
+## 逻辑帧；链式 [code]tick[/code] 时父状态先于子状态。
 func tick(_delta: float) -> void:
 	pass
 
 
-## 物理帧；链式 tick 时父状态先于子状态。
+## 物理帧；链式 [code]tick[/code] 时父状态先于子状态。
 func physics_tick(_delta: float) -> void:
 	pass
 

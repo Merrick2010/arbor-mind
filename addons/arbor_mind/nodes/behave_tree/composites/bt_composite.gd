@@ -7,7 +7,7 @@ extends BTNode
 ##
 ## 组合节点基类。
 ##
-## 按顺序驱动子节点，用 reactive 一个开关表达两套语义：
+## 按顺序驱动子节点，用 [code]reactive[/code] 一个开关表达两套语义：[br]
 ## 关闭时记住续跑位置，等价于经典 Sequence/Selector；打开时每帧从头评估，等价于带守卫的响应式版本。
 ##
 
@@ -16,7 +16,7 @@ extends BTNode
 @export var reactive: bool = false
 
 
-## 续跑位置：非响应式时下一次 tick 从这里开始。
+## 续跑位置：非响应式时下一次 [code]tick[/code] 从这里开始。
 var _cursor: int = 0
 
 
@@ -78,12 +78,12 @@ func get_running_index() -> int:
 	return _running_index
 
 
-## 子节点返回该状态时提前收尾：Sequence 用 FAILURE，Selector 用 SUCCESS。
+## 子节点返回该状态时提前收尾：Sequence 用 [code]FAILURE[/code]，Selector 用 [code]SUCCESS[/code]。
 func _stop_status() -> BTNode.Status:
 	return BTNode.Status.FAILURE
 
 
-## 全部子节点走完后的最终状态：Sequence 为 SUCCESS，Selector 为 FAILURE。
+## 全部子节点走完后的最终状态：Sequence 为 [code]SUCCESS[/code]，Selector 为 [code]FAILURE[/code]。
 func _completed_status() -> BTNode.Status:
 	return BTNode.Status.FAILURE
 

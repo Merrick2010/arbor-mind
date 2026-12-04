@@ -7,7 +7,7 @@ extends Node
 ##
 ## 行为树节点基类。
 ##
-## 统一定义状态码、tick 契约与运行生命周期。
+## 统一定义状态码、[code]tick[/code] 契约与运行生命周期。[br]
 ## 组合、装饰、叶子节点都继承本类，状态码全树只在这里定义一次。
 ##
 
@@ -23,7 +23,7 @@ enum Status {
 ## 所属行为树，由根节点收集子节点时写入。
 var _tree: BehaviorTree = null
 
-## 最近一次 tick 得到的状态码；-1 表示该节点还没有执行过，仅供调试界面读取。
+## 最近一次 [code]tick[/code] 得到的状态码；-1 表示该节点还没有执行过，仅供调试界面读取。
 var _debug_status: int = -1
 
 
@@ -60,29 +60,29 @@ func get_child_nodes() -> Array[BTNode]:
 	return nodes
 
 
-## 执行一次 tick 并返回状态码；组合、装饰、叶子节点均覆写本方法。
+## 执行一次 [code]tick[/code] 并返回状态码；组合、装饰、叶子节点均覆写本方法。
 func tick(_delta: float) -> Status:
 	return Status.FAILURE
 
 
-## 执行一次 tick 并记录状态码；父节点驱动子节点时走这里，调试界面才能读到结果。
+## 执行一次 [code]tick[/code] 并记录状态码；父节点驱动子节点时走这里，调试界面才能读到结果。
 func _tick_tracked(delta: float) -> Status:
 	var status := tick(delta)
 	_debug_status = int(status)
 	return status
 
 
-## 返回最近一次 tick 的状态码；-1 表示该节点还没有执行过。
+## 返回最近一次 [code]tick[/code] 的状态码；-1 表示该节点还没有执行过。
 func get_debug_status() -> int:
 	return _debug_status
 
 
-## 每次被 tick 前调用，用于播放动画、申请寻路这类一次性准备。
+## 每次被 [code]tick[/code] 前调用，用于播放动画、申请寻路这类一次性准备。
 func before_run() -> void:
 	pass
 
 
-## 每次 tick 结束后调用；与 before_run 成对，用于收尾。
+## 每次 [code]tick[/code] 结束后调用；与 before_run 成对，用于收尾。
 func after_run() -> void:
 	pass
 
@@ -92,6 +92,6 @@ func interrupt() -> void:
 	pass
 
 
-## 清空内部记忆，让下一次 tick 从头开始。
+## 清空内部记忆，让下一次 [code]tick[/code] 从头开始。
 func restart() -> void:
 	pass

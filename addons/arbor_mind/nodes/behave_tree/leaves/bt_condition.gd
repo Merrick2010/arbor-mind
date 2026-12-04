@@ -6,8 +6,8 @@ extends BTNode
 ##
 ## 条件叶子。
 ##
-## 只做判断、不改变世界：条件成立返回 SUCCESS，否则返回 FAILURE。
-## 两种写法二选一：填写 expression 用字符串表达式，或覆写 check 用代码判断。
+## 只做判断、不改变世界：条件成立返回 [code]SUCCESS[/code]，否则返回 [code]FAILURE[/code]。[br]
+## 两种写法二选一：填写 [code]expression[/code] 用字符串表达式，或覆写 check 用代码判断。
 ##
 
 

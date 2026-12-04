@@ -6,15 +6,15 @@ extends SMState
 ##
 ## 行为树状态。
 ##
-## 进入时重启子行为树，树跑完后按结果发起转移。
+## 进入时重启子行为树，树跑完后按结果发起转移。[br]
 ## 这样一台状态机里可以同时存在简单状态和完整的行为树状态。
 ##
 
 
-## 行为树返回 SUCCESS 时要转移到的目标；留空则停留。
+## 行为树返回 [code]SUCCESS[/code] 时要转移到的目标；留空则停留。
 @export var success_target: StringName = &""
 
-## 行为树返回 FAILURE 时要转移到的目标；留空则停留。
+## 行为树返回 [code]FAILURE[/code] 时要转移到的目标；留空则停留。
 @export var failure_target: StringName = &""
 
 ## 进入时是否重启行为树。
@@ -45,7 +45,7 @@ func enter(from: SMState, payload: Variant) -> void:
 	super(from, payload)
 
 
-## 退出状态：中断行为树，避免残留的 RUNNING 节点继续推进。
+## 退出状态：中断行为树，避免残留的 [code]RUNNING[/code] 节点继续推进。
 func exit(to: SMState, reason: StringName) -> void:
 	if _tree != null:
 		_tree.interrupt()

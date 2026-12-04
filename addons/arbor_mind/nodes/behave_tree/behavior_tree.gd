@@ -6,12 +6,12 @@ extends Node
 ##
 ## 行为树根节点。
 ##
-## 负责收集唯一的根子节点、按固定频率驱动、对外暴露运行状态。
+## 负责收集唯一的根子节点、按固定频率驱动、对外暴露运行状态。[br]
 ## 单独使用时挂在场景里自行运行；被 BTState 持有时关闭自驱，改由状态推进。
 ##
 
 
-## 整棵树跑完（非 RUNNING）时发出，status 为最终状态码。
+## 整棵树跑完（非 [code]RUNNING[/code]）时发出；[param status] 为最终状态码。
 signal tree_finished(status: int)
 
 
@@ -32,7 +32,7 @@ enum ProcessThread {
 ## 是否启用自动驱动；MANUAL 线程下只响应手动调用。
 @export var enabled: bool = true
 
-## tick 频率（Hz）；0 表示每帧都跑。
+## [code]tick[/code] 频率（Hz）；0 表示每帧都跑。
 @export var tick_rate: float = 10.0
 
 ## 用哪个线程驱动。
@@ -45,7 +45,7 @@ var _root: BTNode = null
 ## 最近一次执行得到的最终状态码。
 var _last_status: BTNode.Status = BTNode.Status.FAILURE
 
-## 距下一次 tick 的累计时间。
+## 距下一次 [code]tick[/code] 的累计时间。
 var _accumulator: float = 0.0
 
 
@@ -78,7 +78,7 @@ func _get_configuration_warnings() -> PackedStringArray:
 	return ArborMindStructure.check_behavior_tree(self)
 
 
-## 推进一个时间片；按 tick_rate 累积，未到间隔时直接返回。
+## 推进一个时间片；按 [code]tick_rate[/code] 累积，未到间隔时直接返回。
 func advance(delta: float) -> void:
 	if not enabled:
 		return
@@ -95,7 +95,7 @@ func advance(delta: float) -> void:
 		run_once(interval)
 
 
-## 立即执行一次 tick，不考虑频率。
+## 立即执行一次 [code]tick[/code]，不考虑频率。
 func run_once(delta: float) -> void:
 	_ensure_root()
 	if _root == null:
@@ -115,7 +115,7 @@ func interrupt() -> void:
 	_last_status = BTNode.Status.FAILURE
 
 
-## 重置整棵树，使下一次 tick 从头开始。
+## 重置整棵树，使下一次 [code]tick[/code] 从头开始。
 func restart() -> void:
 	if _root != null:
 		_root.restart()

@@ -6,8 +6,8 @@ extends BTNode
 ##
 ## 子状态机节点。
 ##
-## 在行为树里跑一台状态机，用于复用已经写好的状态逻辑。
-## 到达完成路径返回 SUCCESS，到达失败路径返回 FAILURE，否则持续 RUNNING。
+## 在行为树里跑一台状态机，用于复用已经写好的状态逻辑。[br]
+## 到达完成路径返回 [code]SUCCESS[/code]，到达失败路径返回 [code]FAILURE[/code]，否则持续 [code]RUNNING[/code]。
 ##
 
 
@@ -41,7 +41,7 @@ func interrupt() -> void:
 		_machine.stop()
 
 
-## 覆写基类：重置时同样退回初始状态，下次 tick 重新开始。
+## 覆写基类：重置时同样退回初始状态，下次 [code]tick[/code] 重新开始。
 func restart() -> void:
 	if _machine != null:
 		_machine.stop()

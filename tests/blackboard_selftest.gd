@@ -4,7 +4,7 @@ extends SceneTree
 ##
 ## 黑板无头自检。
 ##
-## 覆盖导出属性、嵌套读写、副本隔离、存盘往返与状态机下发。
+## 覆盖导出属性、嵌套读写、副本隔离、存盘往返与状态机下发。[br]
 ## 运行：godot --headless --path . --script res://tests/blackboard_selftest.gd
 ##
 

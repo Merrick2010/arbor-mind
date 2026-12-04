@@ -4,7 +4,7 @@ extends Node2D
 ##
 ## 行为树演示。
 ##
-## 周期性切换"是否发现目标"，让选择节点在追击与巡逻之间来回切换。
+## 周期性切换"是否发现目标"，让选择节点在追击与巡逻之间来回切换。[br]
 ## 无头查看：godot --headless --path . --fixed-fps 60 --quit-after 400 res://demo/bt_demo/bt_demo.tscn
 ##
 
