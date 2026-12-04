@@ -27,6 +27,13 @@ func _parse_begin(object: Object) -> void:
 
 
 func _on_node_selected(node: Node) -> void:
-	if node == null or not is_instance_valid(node):
+	if node == null:
+		return
+	# 选中回调里直接重建检查器会销毁正在执行的视图，延迟到本帧末尾再跳转。
+	_focus_node.call_deferred(node)
+
+
+func _focus_node(node: Node) -> void:
+	if not is_instance_valid(node):
 		return
 	EditorInterface.edit_node(node)

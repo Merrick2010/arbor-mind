@@ -16,6 +16,7 @@ const VIEW_SCRIPT := preload("res://addons/arbor_mind/editor/arbor_mind_structur
 var _passed := 0
 var _failed := 0
 var _selected: Node = null
+var _selection_count := 0
 
 
 func _initialize() -> void:
@@ -128,15 +129,23 @@ func _test_view() -> void:
 	var top := tree.get_root().get_child(0)
 	_check(top.get_child_count() == 2, "顶层行挂了两台子机")
 	view.node_selected.connect(_on_view_selected)
+	view.node_selected.connect(_count_selection)
 	var first := tree.get_root().get_child(0)
 	first.select(0)
 	_check(_selected == machine, "选中行发出对应节点")
+	_check(_selection_count == 1, "选中一行只发一次跳转信号")
+	view.refresh()
+	_check(_selection_count == 1, "刷新结构树不会顺带发出跳转信号")
 	view.queue_free()
 	machine.free()
 
 
 func _on_view_selected(node: Node) -> void:
 	_selected = node
+
+
+func _count_selection(_node: Node) -> void:
+	_selection_count += 1
 
 
 func _build_machine() -> StateMachine:

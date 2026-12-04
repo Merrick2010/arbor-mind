@@ -28,6 +28,9 @@ var _warning_label: Label = null
 ## 当前展示的目标节点。
 var _target: Node = null
 
+## 是否正在重建结构树；重建期间忽略选中回调，避免递归重建检查器。
+var _refreshing: bool = false
+
 func _init() -> void:
 	name = "ArborMindStructure"
 	custom_minimum_size = Vector2(0, 220)
@@ -44,9 +47,11 @@ func setup(target: Node) -> void:
 func refresh() -> void:
 	if _tree == null:
 		return
+	_refreshing = true
 	_tree.clear()
 	_warning_label.visible = false
-	if _target == null:
+	if _target == null or not is_instance_valid(_target):
+		_refreshing = false
 		return
 	var root := _tree.create_item()
 	# chain[depth] 是该深度对应行的父节点；深度跳跃时退化到最近的已知父节点。
@@ -59,6 +64,7 @@ func refresh() -> void:
 		chain.resize(depth + 1)
 		chain.append(item)
 	_show_warnings()
+	_refreshing = false
 
 
 func _build_ui() -> void:
@@ -124,6 +130,9 @@ func _show_warnings() -> void:
 
 
 func _on_item_selected() -> void:
+	# 重建结构树时 Tree.clear() 也会触发选中回调，这时不能再去切换检查器。
+	if _refreshing:
+		return
 	var item := _tree.get_selected()
 	if item == null:
 		return
