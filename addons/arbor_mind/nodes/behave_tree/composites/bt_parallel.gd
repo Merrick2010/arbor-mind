@@ -15,6 +15,14 @@ extends BTNode
 @export var require_all: bool = true
 
 
+## 检查结构与配置问题，供编辑器在场景树里提示。
+func _get_configuration_warnings() -> PackedStringArray:
+	var warnings := super._get_configuration_warnings()
+	if get_child_nodes().is_empty():
+		warnings.append("并行节点至少需要一个子节点。")
+	return warnings
+
+
 ## 覆写基类：同一帧推进所有子节点。
 func tick(delta: float) -> BTNode.Status:
 	var children := get_child_nodes()

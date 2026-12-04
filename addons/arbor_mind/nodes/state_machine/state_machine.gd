@@ -65,6 +65,35 @@ func _physics_process(delta: float) -> void:
 	advance_physics(delta)
 
 
+## 检查结构与配置问题，供编辑器在场景树里提示。
+func _get_configuration_warnings() -> PackedStringArray:
+	var warnings := super._get_configuration_warnings()
+	var states: Array[SMState] = []
+	for child in get_children():
+		if child is SMState:
+			states.append(child as SMState)
+	if states.is_empty():
+		warnings.append("状态机至少需要一个直接子状态。")
+		return warnings
+	var initial_count := 0
+	var seen: Dictionary[StringName, bool] = {}
+	for state in states:
+		var id := state.get_state_id()
+		if seen.has(id):
+			warnings.append("状态标识重复：%s，转移只会命中先找到的那个。" % id)
+		else:
+			seen[id] = true
+		if state.is_initial:
+			initial_count += 1
+		if state is StateMachine and (state as StateMachine).auto_start:
+			warnings.append("嵌套状态机 %s 不需要 auto_start，tick 由根状态机驱动。" % id)
+	if initial_count == 0:
+		warnings.append("没有标记 is_initial 的子状态，start() 无法启动。")
+	elif initial_count > 1:
+		warnings.append("有 %d 个 is_initial 的子状态，只会使用第一个。" % initial_count)
+	return warnings
+
+
 ## 覆写基类：把请求统一投递到根状态机的队列。
 func request_transition(target: StringName, payload: Variant = null) -> void:
 	# 请求只入队，真正的切换由驱动方在本帧末尾统一执行。

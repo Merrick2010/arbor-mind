@@ -22,6 +22,16 @@ extends BTNode
 var _machine: StateMachine = null
 
 
+## 检查结构与配置问题，供编辑器在场景树里提示。
+func _get_configuration_warnings() -> PackedStringArray:
+	var warnings := super._get_configuration_warnings()
+	if _find_machine() == null:
+		warnings.append("节点下需要一个 StateMachine 子节点。")
+	if done_path == &"" and fail_path == &"":
+		warnings.append("完成路径与失败路径都为空，节点会一直返回运行中。")
+	return warnings
+
+
 func _ready() -> void:
 	# 子状态机由本节点推进，关闭它自己的处理函数避免重复 tick。
 	_machine = _find_machine()

@@ -86,3 +86,8 @@ func physics_tick(_delta: float) -> void:
 ## 处理事件并返回是否已消费；未消费的事件会继续向父状态冒泡。
 func handle_event(_event: StringName, _payload: Variant) -> bool:
 	return false
+
+
+## 检查结构与配置问题，供编辑器在场景树与结构视图里提示。
+func _get_configuration_warnings() -> PackedStringArray:
+	return PackedStringArray()
