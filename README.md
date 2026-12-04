@@ -211,5 +211,5 @@ docs/使用参考.md               # 完整使用文档
 
 ## 致谢与许可
 
+- 代码以 [MIT 协议](LICENSE)发布，Copyright (c) 2026 Merrick。
 - 行为树图标取自 [beehave](https://github.com/bitbrain/beehave)（MIT，Copyright (c) 2023 bitbrain），状态机相关图标为本项目手绘，明细见 [NOTICE.md](addons/arbor_mind/icons/NOTICE.md)。
-- 代码部分尚未附带许可文件；在补充之前，请按仓库所有者的授权方式使用。
