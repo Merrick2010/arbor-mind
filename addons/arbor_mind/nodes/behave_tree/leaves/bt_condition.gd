@@ -25,13 +25,7 @@ var _compiled_source: String = ""
 
 ## 在编辑器中检查表达式语法。
 func _get_configuration_warnings() -> PackedStringArray:
-	var warnings := super._get_configuration_warnings()
-	var source := expression.strip_edges()
-	if source.is_empty():
-		return warnings
-	if _parse(source) == null:
-		warnings.append("条件表达式无法解析：%s" % source)
-	return warnings
+	return ArborMindStructure.check_condition(self)
 
 
 ## 覆写基类：执行条件判断。

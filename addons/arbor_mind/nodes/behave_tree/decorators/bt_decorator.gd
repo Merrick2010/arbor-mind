@@ -14,10 +14,7 @@ extends BTNode
 
 ## 在编辑器中提示子节点数量。
 func _get_configuration_warnings() -> PackedStringArray:
-	var warnings := super._get_configuration_warnings()
-	if get_child_nodes().size() != 1:
-		warnings.append("装饰器必须有且仅有一个子节点。")
-	return warnings
+	return ArborMindStructure.check_decorator(self)
 
 
 ## 覆写基类：中断唯一子节点。

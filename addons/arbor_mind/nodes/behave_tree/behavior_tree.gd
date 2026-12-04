@@ -74,17 +74,8 @@ func _physics_process(delta: float) -> void:
 
 ## 在编辑器中提示根节点数量。
 func _get_configuration_warnings() -> PackedStringArray:
-	# Node 的同名虚函数没有脚本实现，无法用 super 调用，这里从空列表开始收集。
-	var warnings := PackedStringArray()
-	var roots := 0
-	for child in get_children():
-		if child is BTNode:
-			roots += 1
-	if roots == 0:
-		warnings.append("行为树需要一个根节点。")
-	elif roots > 1:
-		warnings.append("行为树只能有一个根节点，多余节点会被忽略。")
-	return warnings
+	# 规则集中在结构检查里，编辑器里的占位实例也能按属性算出来。
+	return ArborMindStructure.check_behavior_tree(self)
 
 
 ## 推进一个时间片；按 tick_rate 累积，未到间隔时直接返回。

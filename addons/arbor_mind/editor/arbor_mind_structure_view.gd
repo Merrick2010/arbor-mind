@@ -28,14 +28,13 @@ var _warning_label: Label = null
 ## 当前展示的目标节点。
 var _target: Node = null
 
-
 func _init() -> void:
 	name = "ArborMindStructure"
 	custom_minimum_size = Vector2(0, 220)
 	_build_ui()
 
 
-## 指定要展示的节点并立即渲染。
+## 指定要展示的节点并立即渲染；控件未进场景树时也能建行。
 func setup(target: Node) -> void:
 	_target = target
 	refresh()
@@ -114,7 +113,7 @@ func _detail_text(row: Dictionary) -> String:
 
 
 func _show_warnings() -> void:
-	var warnings := ArborMindStructure.collect_warnings(_target)
+	var warnings := ArborMindStructure.check_node(_target)
 	if warnings.is_empty():
 		return
 	var lines := PackedStringArray()

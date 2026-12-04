@@ -27,12 +27,7 @@ var _tree: BehaviorTree = null
 
 ## 检查结构与配置问题，供编辑器在场景树里提示。
 func _get_configuration_warnings() -> PackedStringArray:
-	var warnings := super._get_configuration_warnings()
-	if _find_tree() == null:
-		warnings.append("状态下需要一个 BehaviorTree 子节点。")
-	if success_target == &"" and failure_target == &"":
-		warnings.append("成功与失败目标都为空，行为树跑完后状态不会切换。")
-	return warnings
+	return ArborMindStructure.check_bt_state(self)
 
 
 ## 进入状态：接管行为树并重置运行态。

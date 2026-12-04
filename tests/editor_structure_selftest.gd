@@ -48,26 +48,26 @@ func _test_machine_warnings() -> void:
 	print("[2] 状态机配置警告")
 	var machine := StateMachine.new()
 	machine.name = "Empty"
-	var warnings := ArborMindStructure.collect_warnings(machine)
+	var warnings := ArborMindStructure.check_node(machine)
 	_check(_contains(warnings, "至少需要一个直接子状态"), "空状态机提示缺少子状态")
 	var idle := _probe("Idle")
 	var move := _probe("Move")
 	machine.add_child(idle)
 	machine.add_child(move)
-	warnings = ArborMindStructure.collect_warnings(machine)
+	warnings = ArborMindStructure.check_node(machine)
 	_check(_contains(warnings, "没有标记 is_initial"), "缺少初始状态被提示")
 	idle.is_initial = true
 	move.is_initial = true
-	warnings = ArborMindStructure.collect_warnings(machine)
+	warnings = ArborMindStructure.check_node(machine)
 	_check(_contains(warnings, "2 个 is_initial"), "多个初始状态被提示")
 	move.is_initial = false
 	move.state_id = &"Idle"
-	warnings = ArborMindStructure.collect_warnings(machine)
+	warnings = ArborMindStructure.check_node(machine)
 	_check(_contains(warnings, "状态标识重复"), "重复标识被提示")
 	var nested := StateMachine.new()
 	nested.name = "Nested"
 	machine.add_child(nested)
-	warnings = ArborMindStructure.collect_warnings(machine)
+	warnings = ArborMindStructure.check_node(machine)
 	_check(_contains(warnings, "不需要 auto_start"), "嵌套机 auto_start 被提示")
 	machine.free()
 
@@ -105,11 +105,11 @@ func _test_behavior_rows() -> void:
 func _test_behavior_warnings() -> void:
 	print("[4] 行为树配置警告")
 	var tree := BehaviorTree.new()
-	_check(_contains(ArborMindStructure.collect_warnings(tree), "需要一个根节点"), "空行为树提示缺少根节点")
+	_check(_contains(ArborMindStructure.check_node(tree), "需要一个根节点"), "空行为树提示缺少根节点")
 	var parallel := BTParallel.new()
-	_check(_contains(ArborMindStructure.collect_warnings(parallel), "至少需要一个子节点"), "空并行节点被提示")
+	_check(_contains(ArborMindStructure.check_node(parallel), "至少需要一个子节点"), "空并行节点被提示")
 	var decorator := BTInverter.new()
-	_check(_contains(ArborMindStructure.collect_warnings(decorator), "有且仅有一个子节点"), "空装饰器被提示")
+	_check(_contains(ArborMindStructure.check_node(decorator), "有且仅有一个子节点"), "空装饰器被提示")
 	tree.free()
 	parallel.free()
 	decorator.free()

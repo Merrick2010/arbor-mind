@@ -4,10 +4,11 @@ extends RefCounted
 
 
 ##
-## 检查器结构视图的数据构建器。
+## 状态机与行为树的结构读取与配置检查。
 ##
-## 把状态机或行为树整理成扁平的树形行数据，供结构视图渲染。
-## 不依赖编辑器接口，因此可以在无头环境里直接测试。
+## 只读取节点属性与子节点，不调用实例方法。
+## 编辑器里的脚本实例是占位实现，方法调用不可用，属性读取可用，
+## 因此结构视图与配置警告都走这里，运行时与编辑器行为一致。
 ##
 
 
@@ -23,7 +24,6 @@ const KIND_BEHAVIOR := "behavior"
 ## 行类别：行为树节点。
 const KIND_NODE := "node"
 
-
 ## 构建结构行；目标不是状态机或行为树时返回空数组。
 static func build_rows(target: Node) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
@@ -36,16 +36,116 @@ static func build_rows(target: Node) -> Array[Dictionary]:
 	return rows
 
 
-## 收集目标自身的配置问题；没有问题时返回空数组。
-static func collect_warnings(target: Node) -> PackedStringArray:
+## 按节点类型收集配置问题；没有问题时返回空数组。
+static func check_node(node: Node) -> PackedStringArray:
+	if node is StateMachine:
+		return check_state_machine(node as StateMachine)
+	if node is BTState:
+		return check_bt_state(node as BTState)
+	if node is BTSubStateMachine:
+		return check_bt_sub_state_machine(node as BTSubStateMachine)
+	if node is BehaviorTree:
+		return check_behavior_tree(node as BehaviorTree)
+	if node is BTDecorator:
+		return check_decorator(node as BTDecorator)
+	if node is BTParallel:
+		return check_parallel(node as BTParallel)
+	if node is BTCondition:
+		return check_condition(node as BTCondition)
+	if node is BTComposite:
+		return check_composite(node as BTComposite)
+	return PackedStringArray()
+
+
+## 检查状态机：空机、初始状态数量、标识重复与嵌套机自启动。
+static func check_state_machine(machine: StateMachine) -> PackedStringArray:
 	var warnings := PackedStringArray()
-	if target == null:
+	var states := _state_children(machine)
+	if states.is_empty():
+		warnings.append("状态机至少需要一个直接子状态。")
 		return warnings
-	if not target.has_method("_get_configuration_warnings"):
+	var initial_count := 0
+	var seen: Dictionary[StringName, bool] = {}
+	for state in states:
+		var id := _state_id(state)
+		if seen.has(id):
+			warnings.append("状态标识重复：%s，转移只会命中先找到的那个。" % id)
+		else:
+			seen[id] = true
+		if _flag(state, "is_initial"):
+			initial_count += 1
+		if state is StateMachine and _flag(state, "auto_start"):
+			warnings.append("嵌套状态机 %s 不需要 auto_start，tick 由根状态机驱动。" % id)
+	if initial_count == 0:
+		warnings.append("没有标记 is_initial 的子状态，start() 无法启动。")
+	elif initial_count > 1:
+		warnings.append("有 %d 个 is_initial 的子状态，只会使用第一个。" % initial_count)
+	return warnings
+
+
+## 检查行为树的根节点数量。
+static func check_behavior_tree(tree: BehaviorTree) -> PackedStringArray:
+	var warnings := PackedStringArray()
+	var roots := _bt_children(tree).size()
+	if roots == 0:
+		warnings.append("行为树需要一个根节点。")
+	elif roots > 1:
+		warnings.append("行为树只能有一个根节点，多余节点会被忽略。")
+	return warnings
+
+
+## 检查组合节点是否至少有一个子节点。
+static func check_composite(composite: BTComposite) -> PackedStringArray:
+	var warnings := PackedStringArray()
+	if _bt_children(composite).is_empty():
+		warnings.append("组合节点至少需要一个子节点。")
+	return warnings
+
+
+## 检查并行节点是否至少有一个子节点。
+static func check_parallel(parallel: BTParallel) -> PackedStringArray:
+	var warnings := PackedStringArray()
+	if _bt_children(parallel).is_empty():
+		warnings.append("并行节点至少需要一个子节点。")
+	return warnings
+
+
+## 检查装饰器是否恰好有一个子节点。
+static func check_decorator(decorator: BTDecorator) -> PackedStringArray:
+	var warnings := PackedStringArray()
+	if _bt_children(decorator).size() != 1:
+		warnings.append("装饰器必须有且仅有一个子节点。")
+	return warnings
+
+
+## 检查条件表达式是否可解析。
+static func check_condition(condition: BTCondition) -> PackedStringArray:
+	var warnings := PackedStringArray()
+	var source := _text(condition, "expression").strip_edges()
+	if source.is_empty():
 		return warnings
-	var result: Variant = target.call("_get_configuration_warnings")
-	if result is PackedStringArray:
-		warnings.append_array(result)
+	if not _parse_expression(source):
+		warnings.append("条件表达式无法解析：%s" % source)
+	return warnings
+
+
+## 检查行为树状态是否挂了行为树、是否配置了转移目标。
+static func check_bt_state(state: BTState) -> PackedStringArray:
+	var warnings := PackedStringArray()
+	if _behavior_children(state).is_empty():
+		warnings.append("状态下需要一个 BehaviorTree 子节点。")
+	if _state_name(state, "success_target") == &"" and _state_name(state, "failure_target") == &"":
+		warnings.append("成功与失败目标都为空，行为树跑完后状态不会切换。")
+	return warnings
+
+
+## 检查子状态机节点是否挂了状态机、是否配置了判定路径。
+static func check_bt_sub_state_machine(node: BTSubStateMachine) -> PackedStringArray:
+	var warnings := PackedStringArray()
+	if _machine_children(node).is_empty():
+		warnings.append("节点下需要一个 StateMachine 子节点。")
+	if _state_name(node, "done_path") == &"" and _state_name(node, "fail_path") == &"":
+		warnings.append("完成路径与失败路径都为空，节点会一直返回运行中。")
 	return warnings
 
 
@@ -79,24 +179,26 @@ static func type_name(object: Object) -> String:
 static func _append_machine(
 	rows: Array[Dictionary], machine: StateMachine, depth: int, prefix: String
 ) -> void:
-	var path := "%s/%s" % [prefix, String(machine.get_state_id())]
+	var id := String(_state_id(machine))
+	var path := "%s/%s" % [prefix, id]
 	var marks := PackedStringArray()
 	# 编辑器里子状态尚未收集，层级以深度为准：最顶层是根机，其余都是嵌套机。
 	marks.append("根" if depth == 0 else "机")
-	var active := machine.get_active_state()
-	if active != null:
-		marks.append("激活 " + String(active.get_state_id()))
-	rows.append(
-		_make_row(machine, depth, String(machine.get_state_id()), KIND_MACHINE, "状态机", marks, path)
-	)
-	for state in _child_states(machine):
+	# 激活链只在运行时可靠；编辑器里的实例没有方法调用能力。
+	if not Engine.is_editor_hint():
+		var active := machine.get_active_state()
+		if active != null:
+			marks.append("激活 " + String(_state_id(active)))
+	var row := _make_row(machine, depth, id, KIND_MACHINE, "状态机", marks, path)
+	rows.append(row)
+	for state in _state_children(machine):
 		if state is StateMachine:
 			_append_machine(rows, state as StateMachine, depth + 1, path)
 			continue
-		var state_id := String(state.get_state_id())
-		var state_path := "%s/%s" % [path, state_id]
-		var state_marks := _state_marks(state, active)
+		var state_id := String(_state_id(state))
+		var state_marks := _state_marks(state)
 		var detail := type_name(state)
+		var state_path := "%s/%s" % [path, state_id]
 		rows.append(
 			_make_row(state, depth + 1, state_id, KIND_STATE, detail, state_marks, state_path)
 		)
@@ -105,68 +207,58 @@ static func _append_machine(
 static func _append_behavior(rows: Array[Dictionary], tree: BehaviorTree, depth: int) -> void:
 	var marks := _behavior_marks(tree)
 	rows.append(_make_row(tree, depth, String(tree.name), KIND_BEHAVIOR, "行为树", marks, ""))
-	for child in tree.get_children():
-		if child is BTNode:
-			_append_node(rows, child as BTNode, depth + 1)
+	for child in _bt_children(tree):
+		_append_node(rows, child, depth + 1)
 
 
 static func _append_node(rows: Array[Dictionary], node: BTNode, depth: int) -> void:
 	var marks := _node_marks(node)
 	rows.append(_make_row(node, depth, String(node.name), KIND_NODE, type_name(node), marks, ""))
-	for child in node.get_child_nodes():
+	for child in _bt_children(node):
 		_append_node(rows, child, depth + 1)
 
 
-static func _child_states(machine: StateMachine) -> Array[SMState]:
-	var states: Array[SMState] = []
-	for child in machine.get_children():
-		if child is SMState:
-			states.append(child as SMState)
-	return states
-
-
-static func _state_marks(state: SMState, active: SMState) -> PackedStringArray:
+static func _state_marks(state: SMState) -> PackedStringArray:
 	var marks := PackedStringArray()
-	if state.is_initial:
+	if _flag(state, "is_initial"):
 		marks.append("初始")
 	if state is StateMachine:
 		marks.append("机")
 	if state is BTState:
-		var bt_state := state as BTState
-		if bt_state.success_target != &"":
-			marks.append("成功→" + String(bt_state.success_target))
-		if bt_state.failure_target != &"":
-			marks.append("失败→" + String(bt_state.failure_target))
-	if active != null and active == state:
-		marks.append("激活")
+		var success := _state_name(state, "success_target")
+		var failure := _state_name(state, "failure_target")
+		if success != &"":
+			marks.append("成功→" + String(success))
+		if failure != &"":
+			marks.append("失败→" + String(failure))
 	return marks
 
 
 static func _behavior_marks(tree: BehaviorTree) -> PackedStringArray:
 	var marks := PackedStringArray()
-	marks.append("上次 " + status_name(int(tree.get_last_status())))
-	if not tree.enabled:
+	if not _flag(tree, "enabled"):
 		marks.append("已停用")
+	if not Engine.is_editor_hint():
+		marks.append("上次 " + status_name(int(tree.get_last_status())))
 	return marks
 
 
 static func _node_marks(node: BTNode) -> PackedStringArray:
 	var marks := PackedStringArray()
-	var status := node.get_debug_status()
-	if status >= 0:
-		marks.append(status_name(status))
+	if not Engine.is_editor_hint():
+		var status := node.get_debug_status()
+		if status >= 0:
+			marks.append(status_name(status))
 	if node is BTCondition:
-		var condition := node as BTCondition
-		if condition.expression.strip_edges().is_empty():
-			marks.append("覆写 check()")
-		else:
-			marks.append("表达式")
+		var source := _text(node, "expression").strip_edges()
+		marks.append("表达式" if not source.is_empty() else "覆写 check()")
 	if node is BTSubStateMachine:
-		var sub := node as BTSubStateMachine
-		if sub.done_path != &"":
-			marks.append("完成→" + String(sub.done_path))
-		if sub.fail_path != &"":
-			marks.append("失败→" + String(sub.fail_path))
+		var done := _state_name(node, "done_path")
+		var fail := _state_name(node, "fail_path")
+		if done != &"":
+			marks.append("完成→" + String(done))
+		if fail != &"":
+			marks.append("失败→" + String(fail))
 	return marks
 
 
@@ -179,10 +271,6 @@ static func _make_row(
 	marks: PackedStringArray,
 	path: String
 ) -> Dictionary:
-	var warning := false
-	if node != null and node.has_method("_get_configuration_warnings"):
-		var result: Variant = node.call("_get_configuration_warnings")
-		warning = result is PackedStringArray and not (result as PackedStringArray).is_empty()
 	return {
 		"node": node,
 		"depth": depth,
@@ -191,5 +279,70 @@ static func _make_row(
 		"detail": detail,
 		"marks": marks,
 		"path": path,
-		"warning": warning,
+		"warning": not check_node(node).is_empty(),
 	}
+
+
+static func _state_children(machine: Node) -> Array[SMState]:
+	var states: Array[SMState] = []
+	for child in machine.get_children():
+		if child is SMState:
+			states.append(child as SMState)
+	return states
+
+
+static func _bt_children(node: Node) -> Array[BTNode]:
+	var nodes: Array[BTNode] = []
+	for child in node.get_children():
+		if child is BTNode:
+			nodes.append(child as BTNode)
+	return nodes
+
+
+static func _behavior_children(node: Node) -> Array[Node]:
+	var nodes: Array[Node] = []
+	for child in node.get_children():
+		if child is BehaviorTree:
+			nodes.append(child)
+	return nodes
+
+
+static func _machine_children(node: Node) -> Array[Node]:
+	var nodes: Array[Node] = []
+	for child in node.get_children():
+		if child is StateMachine:
+			nodes.append(child)
+	return nodes
+
+
+static func _state_id(state: Node) -> StringName:
+	var id := _state_name(state, "state_id")
+	if id != &"":
+		return id
+	return StringName(state.name)
+
+
+static func _state_name(node: Node, property: String) -> StringName:
+	var value: Variant = node.get(property)
+	if value == null:
+		return &""
+	return StringName(value)
+
+
+static func _flag(node: Node, property: String) -> bool:
+	var value: Variant = node.get(property)
+	if value is bool:
+		return value
+	return false
+
+
+static func _text(node: Node, property: String) -> String:
+	var value: Variant = node.get(property)
+	if value is String:
+		return value
+	return ""
+
+
+static func _parse_expression(source: String) -> bool:
+	var compiled := Expression.new()
+	return compiled.parse(source, PackedStringArray(["actor", "blackboard"])) == OK

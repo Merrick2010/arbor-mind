@@ -26,10 +26,7 @@ var _running_index: int = -1
 
 ## 在编辑器中提示缺少子节点。
 func _get_configuration_warnings() -> PackedStringArray:
-	var warnings := super._get_configuration_warnings()
-	if get_child_nodes().is_empty():
-		warnings.append("组合节点至少需要一个子节点。")
-	return warnings
+	return ArborMindStructure.check_composite(self)
 
 
 ## 覆写基类：依次执行子节点，遇到 _stop_status 提前收尾。
