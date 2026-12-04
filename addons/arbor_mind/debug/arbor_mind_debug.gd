@@ -68,7 +68,8 @@ func _exit_tree() -> void:
 func push_snapshot() -> void:
 	if not EngineDebugger.is_active():
 		return
-	EngineDebugger.send_message(String(CAPTURE_NAME) + ":snapshot", [build_snapshot(get_tree().root)])
+	var snapshot := build_snapshot(get_tree().root)
+	EngineDebugger.send_message(String(CAPTURE_NAME) + ":snapshot", [snapshot])
 
 
 ## 采集整棵场景树下的状态机与行为树，组装成一份快照。

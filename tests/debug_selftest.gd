@@ -77,7 +77,11 @@ func _check_machine() -> void:
 	_assert_true(bool(ack.get("ok", false)), "发起转移返回成功")
 	_assert_equal(machine.get_active_path(), "/Player/Locomotion/Move", "指令可切换状态")
 
-	ack = ArborMindDebug.apply_command(root, {"op": "transition", "machine_id": 0, "target": "Move"})
+	ack = ArborMindDebug.apply_command(root, {
+		"op": "transition",
+		"machine_id": 0,
+		"target": "Move",
+	})
 	_assert_true(not bool(ack.get("ok", true)), "目标状态机不存在时返回失败")
 	ack = ArborMindDebug.apply_command(root, {"op": "no_such_op"})
 	_assert_true(not bool(ack.get("ok", true)), "未知指令返回失败")
@@ -218,7 +222,10 @@ func _check_pause_step_eval() -> void:
 	machine.set_blackboard(Blackboard.new())
 	machine.start()
 
-	ack = ArborMindDebug.apply_command(root, {"op": "step", "instance_id": machine.get_instance_id()})
+	ack = ArborMindDebug.apply_command(root, {
+		"op": "step",
+		"instance_id": machine.get_instance_id(),
+	})
 	_assert_true(bool(ack.get("ok", false)), "状态机单步返回成功")
 	var idle := machine.get_active_leaf() as ProbeState
 	_assert_equal(idle.tick_count, 1, "状态机单步触发一次 tick")
