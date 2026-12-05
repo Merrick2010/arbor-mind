@@ -281,6 +281,8 @@ func _build_ui() -> void:
 	_board.set_column_title(1, "值")
 	_board.set_column_expand(0, true)
 	_board.set_column_expand(1, true)
+	_board.set_column_expand_ratio(0, 1)
+	_board.set_column_expand_ratio(1, 2)
 	_board.custom_minimum_size = Vector2(0.0, 120.0)
 	_board.hide_root = true
 	# 吃掉右栏的富余高度：空白留在表格内部，操作行与监视表就不会被孤零零顶到下面。
@@ -288,8 +290,13 @@ func _build_ui() -> void:
 	_board.item_selected.connect(_on_board_selected)
 	right.add_child(_board)
 
+	# 操作区整体贴在面板底部：黑板吃掉中间的高度，控件固定在下沿。
+	var controls := VBoxContainer.new()
+	controls.add_theme_constant_override("separation", 6)
+	right.add_child(controls)
+
 	var value_row := HBoxContainer.new()
-	right.add_child(value_row)
+	controls.add_child(value_row)
 
 	var value_label := Label.new()
 	value_label.text = "值"
@@ -319,7 +326,7 @@ func _build_ui() -> void:
 	value_row.add_child(write_button)
 
 	_machine_row = HBoxContainer.new()
-	right.add_child(_machine_row)
+	controls.add_child(_machine_row)
 
 	var target_label := Label.new()
 	target_label.text = "目标"
@@ -347,7 +354,7 @@ func _build_ui() -> void:
 	_machine_row.add_child(start_button)
 
 	_tree_row = HBoxContainer.new()
-	right.add_child(_tree_row)
+	controls.add_child(_tree_row)
 
 	var rate_label := Label.new()
 	rate_label.text = "频率"
@@ -377,7 +384,7 @@ func _build_ui() -> void:
 	_tree_row.add_child(restart_button)
 
 	var control_row := HBoxContainer.new()
-	right.add_child(control_row)
+	controls.add_child(control_row)
 
 	_pause_button = Button.new()
 	_pause_button.text = "暂停"
@@ -409,10 +416,10 @@ func _build_ui() -> void:
 	_result_label = Label.new()
 	_result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_result_label.text = "可用变量：node、tree、machine、actor、blackboard、state、leaf"
-	right.add_child(_result_label)
+	controls.add_child(_result_label)
 
 	var watch_row := HBoxContainer.new()
-	right.add_child(watch_row)
+	controls.add_child(watch_row)
 
 	_watch_edit = LineEdit.new()
 	_watch_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -436,9 +443,13 @@ func _build_ui() -> void:
 	_watch_tree.set_column_title(1, "结果")
 	_watch_tree.set_column_expand(0, true)
 	_watch_tree.set_column_expand(1, true)
-	_watch_tree.custom_minimum_size = Vector2(0.0, 88.0)
-	_watch_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_child(_watch_tree)
+	_watch_tree.custom_minimum_size = Vector2(0.0, 64.0)
+	_watch_tree.hide_root = true
+	controls.add_child(_watch_tree)
+
+	# 监视控件挪到操作区最上面：紧挨黑板表，读与写分成上下两块。
+	controls.move_child(_watch_tree, 0)
+	controls.move_child(watch_row, 0)
 
 	_graph_view = GRAPH_SCRIPT.new()
 	_graph_view.name = "节点图"
@@ -1089,4 +1100,9 @@ func _value_type(value: Variant) -> String:
 func _format_value(value: Variant) -> String:
 	if value is String or value is StringName:
 		return String(value)
+	if value is Object:
+		var object := value as Object
+		if object == null:
+			return "null"
+		return "<%s#%d>" % [object.get_class(), object.get_instance_id()]
 	return var_to_str(value)
