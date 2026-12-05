@@ -32,6 +32,9 @@ var _accumulator: float = 0.0
 ## 确保调试中枢存在。[br]
 ## 调试器未连接或场景树未就绪时静默返回。
 static func ensure_runtime() -> void:
+	# 编辑器进程里不挂中枢，只有被调试的游戏进程才需要。
+	if Engine.is_editor_hint():
+		return
 	if not EngineDebugger.is_active():
 		return
 	var loop := Engine.get_main_loop()

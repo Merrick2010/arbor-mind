@@ -1,3 +1,4 @@
+@tool
 @icon("uid://ceikvbd3f7pk1")
 @abstract
 class_name BTDecorator

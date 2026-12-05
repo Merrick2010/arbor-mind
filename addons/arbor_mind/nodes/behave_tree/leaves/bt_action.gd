@@ -1,3 +1,4 @@
+@tool
 @icon("uid://dihv02evvesxv")
 @abstract
 class_name BTAction

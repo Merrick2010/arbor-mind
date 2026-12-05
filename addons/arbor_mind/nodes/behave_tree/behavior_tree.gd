@@ -1,3 +1,4 @@
+@tool
 @icon("uid://bno11nuxes0dj")
 class_name BehaviorTree
 extends Node
@@ -55,6 +56,11 @@ var _accumulator: float = 0.0
 
 
 func _ready() -> void:
+	# 编辑器里只读结构即可，不自动驱动，避免编辑场景时跑逻辑。
+	if Engine.is_editor_hint():
+		set_process(false)
+		set_physics_process(false)
+		return
 	# 调试器连接时才创建上报中枢，正式包里这一次调用会立刻返回。
 	ArborMindDebug.ensure_runtime()
 	get_blackboard()
@@ -68,11 +74,15 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
 	if process_thread == ProcessThread.IDLE:
 		advance(delta)
 
 
 func _physics_process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
 	if process_thread == ProcessThread.PHYSICS:
 		advance(delta)
 
@@ -177,6 +187,9 @@ func _collect_root() -> void:
 
 
 func _bind_tree(node: BTNode) -> void:
+	# 编辑器里子节点可能是占位实例，属性写不进去，等运行时再绑定。
+	if Engine.is_editor_hint():
+		return
 	# 递归下发所属树，节点据此访问 actor 与黑板。
 	node._tree = self
 	for child in node.get_child_nodes():

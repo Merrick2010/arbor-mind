@@ -1,3 +1,4 @@
+@tool
 @icon("uid://msj4uqfl8scg")
 class_name BTState
 extends SMState

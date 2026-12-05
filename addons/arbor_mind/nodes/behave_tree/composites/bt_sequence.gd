@@ -1,3 +1,4 @@
+@tool
 @icon("uid://b68dt1f7flm4a")
 class_name BTSequence
 extends BTComposite

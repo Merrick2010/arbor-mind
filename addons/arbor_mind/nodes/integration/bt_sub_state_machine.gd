@@ -1,3 +1,4 @@
+@tool
 @icon("uid://cgl0i2mi5gg0b")
 class_name BTSubStateMachine
 extends BTNode
@@ -28,6 +29,9 @@ func _get_configuration_warnings() -> PackedStringArray:
 
 
 func _ready() -> void:
+	# 编辑器里只读结构即可，不接管子状态机，避免编辑场景时跑逻辑。
+	if Engine.is_editor_hint():
+		return
 	# 子状态机由本节点推进，关闭它自己的处理函数避免重复 tick。
 	_machine = _find_machine()
 	if _machine != null:

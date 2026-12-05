@@ -1,3 +1,4 @@
+@tool
 @icon("uid://butefabyckp1p")
 class_name BTFailer
 extends BTDecorator

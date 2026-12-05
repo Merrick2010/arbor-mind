@@ -1,3 +1,4 @@
+@tool
 @icon("uid://73rddsuhbejn")
 class_name BTCondition
 extends BTNode

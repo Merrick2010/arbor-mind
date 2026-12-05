@@ -1,3 +1,4 @@
+@tool
 @icon("uid://dqj4mt642rkar")
 class_name BTRetry
 extends BTDecorator

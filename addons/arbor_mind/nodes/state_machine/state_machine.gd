@@ -1,3 +1,4 @@
+@tool
 @icon("uid://d1xnu4l7ukbfu")
 class_name StateMachine
 extends SMState
@@ -47,6 +48,11 @@ var _transitions_this_frame: int = 0
 
 
 func _ready() -> void:
+	# 编辑器里只读结构即可，不启动状态机，避免编辑场景时跑逻辑。
+	if Engine.is_editor_hint():
+		set_process(false)
+		set_physics_process(false)
+		return
 	# 调试器连接时才创建上报中枢，正式包里这一次调用会立刻返回。
 	ArborMindDebug.ensure_runtime()
 	# 检查器里指定的黑板先落地，随后收集子状态时才能一并下发；代码里已指定时以代码为准。
@@ -63,10 +69,14 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
 	advance(delta)
 
 
 func _physics_process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
 	advance_physics(delta)
 
 
