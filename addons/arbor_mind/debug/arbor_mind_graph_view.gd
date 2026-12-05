@@ -61,6 +61,13 @@ var _edges: PackedStringArray = PackedStringArray()
 ## 只在新实例出现时重新适配，避免周期性快照打断用户的缩放与平移。
 var _fitted_for: int = 0
 
+## 最近渲染的树，供首帧之后补一次重排使用。
+var _last_root: Dictionary = {}
+
+## 是否还欠一次重排。[br]
+## 节点刚建出来时不在场景树里，量不到真实尺寸，进树后要按真实尺寸再摆一次。
+var _needs_reflow: bool = false
+
 
 func _init() -> void:
 	name = "节点图"
@@ -77,7 +84,9 @@ func render(root: Dictionary) -> void:
 		return
 	var identity := int(root.get("id", 0))
 	var should_fit := identity != _fitted_for
+	_needs_reflow = should_fit
 	# 先用估算尺寸建节点，再用真实控件尺寸重排一次，避免文字撑开节点后互相压住。
+	_last_root = root
 	var layout := ArborMindGraphLayout.build(root, _measure_node)
 	var rows: Array = layout.get("nodes", [])
 	_apply_rows(rows)
@@ -86,6 +95,20 @@ func render(root: Dictionary) -> void:
 	if should_fit:
 		_fitted_for = identity
 		fit_view()
+	# 首帧建出来的节点还没进树，只能按估算尺寸摆；进树后真实尺寸会变，
+	# 这里补一次重排，避免第一次出现时轻微错位。
+	if _needs_reflow:
+		_reflow.call_deferred()
+
+
+## 首帧之后的补排：节点此刻已在场景树里，能取到真实尺寸。
+func _reflow() -> void:
+	_needs_reflow = false
+	if _last_root.is_empty() or _graph == null:
+		return
+	var layout := ArborMindGraphLayout.build(_last_root, _measure_node)
+	_apply_rows(layout.get("nodes", []))
+	_apply_edges(layout.get("edges", []))
 
 
 ## 清空画布。
@@ -172,7 +195,7 @@ func _build_ui() -> void:
 	toolbar.add_child(fit_button)
 
 	var hint := Label.new()
-	hint.text = "绿色是激活路径，黄色是正在运行的节点；滚轮缩放，拖动空白处平移"
+	hint.text = "绿色是激活路径，黄色是正在运行的节点；滚轮缩放（最大 100%），拖动空白处平移"
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	toolbar.add_child(hint)
 
@@ -182,9 +205,10 @@ func _build_ui() -> void:
 	_graph.minimap_enabled = false
 	_graph.right_disconnects = false
 	# 滚轮缩放、拖动空白平移；节点只读，不允许拖动连线。
+	# 放大上限压到 1.0：GraphEdit 是把整层画布整体放大，字体在 >100% 时会糊。
 	_graph.panning_scheme = GraphEdit.SCROLL_ZOOMS
-	_graph.zoom_min = 0.3
-	_graph.zoom_max = 1.6
+	_graph.zoom_min = 0.25
+	_graph.zoom_max = 1.0
 	_graph.zoom_step = 1.1
 	_graph.show_zoom_label = true
 	_graph.connection_lines_curvature = 0.0
