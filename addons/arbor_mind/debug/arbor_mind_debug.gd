@@ -5,8 +5,8 @@ extends Node
 ##
 ## 运行时调试中枢。
 ##
-## 负责在调试器连接后收集状态机与行为树的结构、激活路径与黑板内容，按固定频率推送给编辑器。[br]
-## 未连接调试器（含正式包）时整个模块不会创建，游戏侧开销为零。
+## 负责收集状态机与行为树的结构、激活路径与黑板内容，按固定频率推送给编辑器。[br]
+## 中枢在游戏进程里常驻，未连接调试器（含正式包）时每帧只做一次连接判断，不采集任何数据。
 ##
 
 
@@ -47,6 +47,14 @@ var _events: Array[Dictionary] = []
 ## 每个实例上注册的监视表达式，键是实例 ID，值是表达式字符串数组。
 var _watches: Dictionary = {}
 
+## 中枢是否已经请求过挂载，避免重复创建。[br]
+## 挂载用 add_child.call_deferred，所以要单独记一个标记。
+static var _spawned: bool = false
+
+## 是否已经播报过“调试通道已连接”。[br]
+## 只播报一次，避免每帧刷屏。
+var _announced: bool = false
+
 
 ## 确保调试中枢存在。[br]
 ## 调试器未连接或场景树未就绪时静默返回。
@@ -54,27 +62,34 @@ static func ensure_runtime() -> void:
 	# 编辑器进程里不挂中枢，只有被调试的游戏进程才需要。
 	if Engine.is_editor_hint():
 		return
-	if not EngineDebugger.is_active():
-		return
+	# 不能在这里判断调试器是否就绪：游戏刚启动时调试通道可能还没连上，
+	# 一旦在这里返回就再没有人重试，中枢永远不会创建。
 	var loop := Engine.get_main_loop()
 	if not loop is SceneTree:
 		return
 	var tree := loop as SceneTree
-	if tree.root == null or tree.root.has_node(NodePath(HUB_NAME)):
+	if tree.root == null or _spawned or tree.root.has_node(NodePath(HUB_NAME)):
 		return
+	_spawned = true
 	var hub := ArborMindDebug.new()
 	hub.name = HUB_NAME
 	# 挂在根节点上，与具体场景的生命周期解耦。
-	tree.root.add_child(hub)
+	# 这里通常发生在某个节点的 _ready 里，父节点正在布置子节点，必须延迟挂载。
+	tree.root.add_child.call_deferred(hub)
 
 
 func _ready() -> void:
 	# 游戏暂停时也要继续上报，否则面板会停在暂停那一刻。
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	EngineDebugger.register_message_capture(CAPTURE_NAME, _on_capture)
+	print("[ArborMind] 调试中枢已启动，等待调试器连接")
 
 
 func _process(delta: float) -> void:
+	# 通道首次连通时播报一次，方便排查“面板收不到数据”。
+	if not _announced and EngineDebugger.is_active():
+		_announced = true
+		print("[ArborMind] 调试通道已连接，开始推送快照")
 	_accumulator += delta
 	if _accumulator < SNAPSHOT_INTERVAL:
 		return
