@@ -21,7 +21,6 @@ extends BTNode
 ## 续跑位置：非响应式时下一次 [code]tick[/code] 从这里开始。
 var _cursor: int = 0
 
-
 ## 当前仍在运行的子节点索引。[br]
 ## -1 表示没有。
 var _running_index: int = -1

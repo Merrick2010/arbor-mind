@@ -14,6 +14,7 @@ extends BTAction
 ## 单侧巡逻半径（像素）。
 @export var patrol_radius: float = 320.0
 
+
 ## 当前移动方向：1 向右，-1 向左。
 var _direction: float = 1.0
 

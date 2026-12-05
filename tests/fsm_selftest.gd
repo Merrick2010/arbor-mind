@@ -127,7 +127,6 @@ func _on_rejected(target: StringName, message: String) -> void:
 ##
 ## 探针状态：只记录 enter/exit/[code]tick[/code] 次数，用于断言切换语义。
 ##
-
 class ProbeState extends SMState:
 	## 进入次数。
 	var enter_count: int = 0

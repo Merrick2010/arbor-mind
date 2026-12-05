@@ -19,7 +19,6 @@ extends BTNode
 ## 已解析的表达式缓存。
 var _compiled: Expression = null
 
-
 ## 缓存对应的源码，用于判断是否需要重新解析。
 var _compiled_source: String = ""
 

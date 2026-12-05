@@ -33,6 +33,7 @@ var _target: Node = null
 ## 重建期间忽略选中回调，避免递归重建检查器。
 var _refreshing: bool = false
 
+
 func _init() -> void:
 	name = "ArborMindStructure"
 	custom_minimum_size = Vector2(0, 220)

@@ -14,8 +14,11 @@ const VIEW_SCRIPT := preload("res://addons/arbor_mind/editor/arbor_mind_structur
 
 
 var _passed := 0
+
 var _failed := 0
+
 var _selected: Node = null
+
 var _selection_count := 0
 
 

@@ -28,7 +28,6 @@ const RUNNING_COLOR := Color(1.0, 0.78, 0.25)
 ## 该面板所属的调试会话，用来把指令送回游戏进程。
 var session: EditorDebuggerSession = null
 
-
 ## 最近一次收到的快照。
 var _snapshot: Dictionary = {}
 
@@ -40,7 +39,6 @@ var _board_path: String = ""
 
 ## 当前选中黑板值的类型名，写回时按它转换文本。
 var _board_type: String = "string"
-
 
 ## 实例下拉框，列出场景里所有状态机与行为树。
 var _instance_picker: OptionButton = null
