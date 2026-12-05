@@ -112,11 +112,33 @@ var _watch_tree: Tree = null
 ## 时间线的起始时刻，用来把绝对刻度换算成相对秒数。
 var _timeline_origin: int = 0
 
+## 是否已经收到过快照。
+var _received_snapshot: bool = false
+
+## 已等待的秒数，用于判断要不要提示“收不到数据”。
+var _wait_seconds: float = 0.0
+
+## 是否已经提示过。
+var _wait_warned: bool = false
+
 
 func _init() -> void:
 	name = "ArborMind"
 	custom_minimum_size = Vector2(0, 260)
 	_build_ui()
+
+
+## 会话已连接却迟迟收不到数据时，提醒用户检查启动方式与场景内容。
+func _process(delta: float) -> void:
+	if _received_snapshot or _wait_warned:
+		return
+	if session == null or not session.is_active():
+		return
+	_wait_seconds += delta
+	if _wait_seconds < 3.0:
+		return
+	_wait_warned = true
+	_status_label.text = "调试会话已连接，但没收到数据：请用 F5 运行并调试，且场景里要有状态机或行为树"
 
 
 ## 收到快照时刷新面板。
@@ -125,6 +147,8 @@ func on_snapshot(payload: Dictionary) -> void:
 		_status_label.text = "快照版本不匹配，请同步更新插件与游戏侧代码"
 		return
 	_snapshot = payload
+	_received_snapshot = true
+	_wait_warned = false
 	_refresh_instances()
 	_render()
 

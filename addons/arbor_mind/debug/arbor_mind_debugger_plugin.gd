@@ -31,7 +31,8 @@ func _setup_session(session_id: int) -> void:
 
 
 func _has_capture(capture: String) -> bool:
-	return capture.begins_with("arbor_mind:")
+	# 引擎传进来的是冒号前的名字（arbor_mind），不是完整消息名。
+	return ArborMindDebug.handles_capture(capture)
 
 
 func _capture(message: String, data: Array, session_id: int) -> bool:

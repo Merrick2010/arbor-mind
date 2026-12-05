@@ -313,8 +313,20 @@ static func apply_command(root: Node, command: Dictionary) -> Dictionary:
 	return {"ok": false, "error": "未知指令：%s" % op}
 
 
+## 判断某条捕获名是否归本插件处理。[br]
+## 引擎传进来的是冒号前的部分，例如 arbor_mind。
+static func handles_capture(capture: String) -> bool:
+	return capture == String(CAPTURE_NAME)
+
+
+## 判断游戏侧收到的是不是指令消息。[br]
+## 引擎回调已经去掉 capture 前缀，因此通常是 command。
+static func is_command_message(message: String) -> bool:
+	return message == "command" or message == String(CAPTURE_NAME) + ":command"
+
+
 func _on_capture(message: String, data: Array) -> bool:
-	if message != String(CAPTURE_NAME) + ":command":
+	if not is_command_message(message):
 		return false
 	if data.is_empty() or not data[0] is Dictionary:
 		return true

@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_check_tree()
 	_check_panel()
 	_check_pause_step_eval()
+	_check_debug_channel()
 	print("---- %d passed, %d failed ----" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -166,6 +167,16 @@ func _check_panel() -> void:
 
 	machine.queue_free()
 	panel.queue_free()
+
+
+func _check_debug_channel() -> void:
+	# 编辑器侧的 _has_capture 拿到的是冒号前的名字，游戏侧拿到的是去掉前缀的指令名。
+	_assert_true(ArborMindDebug.handles_capture("arbor_mind"), "捕获名匹配 arbor_mind")
+	_assert_true(not ArborMindDebug.handles_capture("arbor_mind:snapshot"), "捕获名不含消息后缀")
+	_assert_true(not ArborMindDebug.handles_capture("other"), "其它捕获名不归本插件")
+	_assert_true(ArborMindDebug.is_command_message("command"), "指令消息名不带前缀")
+	_assert_true(ArborMindDebug.is_command_message("arbor_mind:command"), "带前缀的指令名也接受")
+	_assert_true(not ArborMindDebug.is_command_message("snapshot"), "快照不算指令消息")
 
 
 func _check_pause_step_eval() -> void:
