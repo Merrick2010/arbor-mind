@@ -177,6 +177,10 @@ func _check_debug_channel() -> void:
 	_assert_true(ArborMindDebug.is_command_message("command"), "指令消息名不带前缀")
 	_assert_true(ArborMindDebug.is_command_message("arbor_mind:command"), "带前缀的指令名也接受")
 	_assert_true(not ArborMindDebug.is_command_message("snapshot"), "快照不算指令消息")
+	# 面板的「立即刷新」发的是 snapshot 指令，过去它落到未知指令分支，按钮看上去没反应。
+	var refresh := ArborMindDebug.apply_command(root, {"op": "snapshot"})
+	_assert_true(bool(refresh.get("ok", false)), "立即刷新指令被接受")
+	_assert_equal(String(refresh.get("error", "")), "", "立即刷新不报错")
 
 
 func _check_pause_step_eval() -> void:

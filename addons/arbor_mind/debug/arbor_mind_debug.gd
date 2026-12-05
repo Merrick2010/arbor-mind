@@ -325,6 +325,9 @@ static func apply_command(root: Node, command: Dictionary) -> Dictionary:
 			return _command_step(root, command)
 		"eval":
 			return _command_eval(root, command)
+		# 面板的「立即刷新」只要一份新快照：回执发出后中枢会顺手再推一次。
+		"snapshot":
+			return {"ok": true}
 	return {"ok": false, "error": "未知指令：%s" % op}
 
 
