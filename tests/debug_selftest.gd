@@ -160,7 +160,11 @@ func _check_panel() -> void:
 	var board: Tree = panel.get("_board")
 	var board_root := board.get_root()
 	_assert_true(board_root != null, "黑板表格有根条目")
-	_assert_equal(board_root.get_child_count(), 1, "黑板表格按摊平路径逐行展示")
+	var current: Variant = panel.call("_current_instance")
+	var board_size := 0
+	if current is Dictionary:
+		board_size = (current as Dictionary).get("board", {}).size()
+	_assert_equal(board_root.get_child_count(), board_size, "黑板表格按摊平路径逐行展示")
 	panel.on_ack({"ok": false, "error": "黑板不存在"})
 	var label: Label = panel.get("_status_label")
 	_assert_true(label.text.contains("黑板不存在"), "回执失败原因显示在状态栏")

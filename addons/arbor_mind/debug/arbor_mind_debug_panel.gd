@@ -202,6 +202,16 @@ func on_ack(ack: Dictionary) -> void:
 	_status_label.text = "指令已执行"
 
 
+## 造一个分区小标题，给左栏与右栏分组用。
+func _make_heading(text: String) -> Label:
+	var heading := Label.new()
+	heading.text = text
+	heading.add_theme_font_size_override("font_size", 12)
+	heading.add_theme_color_override("font_color", Color(0.62, 0.66, 0.72))
+	return heading
+
+
+## 构建实例选择栏、五个标签页与状态栏。
 func _build_ui() -> void:
 	var toolbar := HBoxContainer.new()
 	add_child(toolbar)
@@ -224,10 +234,19 @@ func _build_ui() -> void:
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(_tabs)
 
+	var page := MarginContainer.new()
+	page.name = "结构"
+	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_theme_constant_override("margin_left", 6)
+	page.add_theme_constant_override("margin_top", 6)
+	page.add_theme_constant_override("margin_right", 6)
+	page.add_theme_constant_override("margin_bottom", 6)
+	_tabs.add_child(page)
+
 	var split := HSplitContainer.new()
-	split.name = "结构"
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_tabs.add_child(split)
+	split.add_theme_constant_override("separation", 10)
+	page.add_child(split)
 
 	_structure = Tree.new()
 	_structure.columns = 2
@@ -237,16 +256,24 @@ func _build_ui() -> void:
 	_structure.set_column_expand(1, false)
 	_structure.set_column_custom_minimum_width(0, 150)
 	_structure.set_column_custom_minimum_width(1, 110)
-	_structure.custom_minimum_size = Vector2(270, 160)
+	_structure.custom_minimum_size = Vector2(280, 160)
 	# 不随容器拉伸：左栏按最小宽度固定，多出来的宽度全给右边，避免结构树占满半屏。
 	_structure.size_flags_horizontal = Control.SIZE_FILL
+	_structure.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_structure.hide_root = true
 	_structure.item_selected.connect(_on_structure_selected)
-	split.add_child(_structure)
+
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 4)
+	left.add_child(_make_heading("状态结构"))
+	left.add_child(_structure)
+	split.add_child(left)
 
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 6)
 	split.add_child(right)
+	right.add_child(_make_heading("黑板"))
 
 	_board = Tree.new()
 	_board.columns = 2
@@ -254,8 +281,10 @@ func _build_ui() -> void:
 	_board.set_column_title(1, "值")
 	_board.set_column_expand(0, true)
 	_board.set_column_expand(1, true)
+	_board.custom_minimum_size = Vector2(0.0, 120.0)
 	_board.hide_root = true
-	_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# 不拉伸：黑板只有几行时，让操作行紧跟在表格下方，而不是被推到面板底部。
+	_board.size_flags_vertical = Control.SIZE_FILL
 	_board.item_selected.connect(_on_board_selected)
 	right.add_child(_board)
 
@@ -409,6 +438,10 @@ func _build_ui() -> void:
 	_watch_tree.set_column_expand(1, true)
 	_watch_tree.custom_minimum_size = Vector2(0.0, 88.0)
 	right.add_child(_watch_tree)
+
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(spacer)
 
 	_graph_view = GRAPH_SCRIPT.new()
 	_graph_view.name = "节点图"
@@ -696,8 +729,10 @@ func _refresh_board() -> void:
 	var values: Dictionary = instance.get("board", {})
 	var keys := values.keys()
 	keys.sort()
+	# 先显式建根：不带父节点的 create_item() 第一次建的是根，会吞掉第一行数据。
+	var root := _board.create_item()
 	for key in keys:
-		var item := _board.create_item()
+		var item := _board.create_item(root)
 		var value: Variant = values[key]
 		item.set_text(0, String(key))
 		item.set_text(1, _format_value(value))
