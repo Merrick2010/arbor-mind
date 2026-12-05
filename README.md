@@ -162,7 +162,7 @@ godot --headless --path . --script res://tests/bt_selftest.gd                 # 
 godot --headless --path . --script res://tests/debug_selftest.gd              # 调试数据层 44 项
 godot --headless --path . --script res://tests/blackboard_selftest.gd         # 黑板 23 项
 godot --headless --path . --script res://tests/editor_structure_selftest.gd   # 结构视图 38 项
-godot --headless --path . --script res://tests/debug_graph_selftest.gd        # 节点图 22 项
+godot --headless --path . --script res://tests/debug_graph_selftest.gd        # 节点图 31 项
 godot --headless --path . --script res://tests/debug_timeline_selftest.gd     # 时间线 11 项
 godot --headless --path . --script res://tests/debug_compare_selftest.gd      # 对比与类型化编辑 16 项
 ```
@@ -205,7 +205,7 @@ docs/使用参考.md               # 完整使用文档
 - 结构视图不会自动刷新，切走再切回来或点「刷新」才会重建。
 - 调试面板只在编辑器 F5 调试运行时有效，导出的正式包不会启用。
 - 结构视图只读节点属性，不调用实例方法，因此不依赖 `@tool`；但场景树里的黄三角要求节点脚本自己标 `@tool`（内置节点已标好）。
-- 节点图是按快照自动排布的只读视图，不支持手动拖动后保存布局。
+- 节点图按快照自动排布（从左往右展开），可自由缩放平移，但不会保存布局。
 
 ## 文档
 

@@ -7,7 +7,8 @@ extends RefCounted
 ## 节点图布局计算。
 ##
 ## 把快照里的树形结构换算成节点图坐标，供 [code]GraphEdit[/code] 直接摆放。[br]
-## 纯计算、不创建控件，因此可以在无头环境里自检；传入 [code]measure[/code] 可换成真实控件尺寸。
+## 连线一律从左往右，因此层级沿水平方向展开，同层的兄弟节点上下排开。纯计算、不创建控件，
+## 因此可以在无头环境里自检；传入 [code]measure[/code] 可换成真实控件尺寸。
 ##
 
 
@@ -21,11 +22,11 @@ const NODE_WIDTH_MAX: float = 260.0
 ## 没有真实尺寸时使用的节点高度。
 const NODE_HEIGHT: float = 46.0
 
-## 相邻兄弟节点之间的水平间距。
-const H_GAP: float = 28.0
+## 相邻两列之间的水平间距。
+const LAYER_GAP: float = 64.0
 
-## 上下两层之间的垂直间距。
-const V_GAP: float = 34.0
+## 同一列里相邻兄弟节点之间的垂直间距。
+const SIBLING_GAP: float = 20.0
 
 ## 每个字符占的估算宽度，用来按标签长度给节点定宽。
 const CHAR_WIDTH: float = 9.0
@@ -47,22 +48,22 @@ static func build(root: Dictionary, measure: Callable = Callable()) -> Dictionar
 		return {"nodes": [], "edges": []}
 	var sizes: Dictionary = {}
 	_collect_sizes(root, measure, sizes)
-	# 每棵子树占的宽度：自下而上算，父节点再按子树总宽居中。
-	var widths: Dictionary = {}
-	_extent(root, sizes, widths)
-	# 每层的高度取该层最高的节点，避免高节点压到下一层。
-	var layer_heights: Dictionary = {}
-	_collect_layers(root, 0, sizes, layer_heights)
-	var offsets: Dictionary = {}
+	# 每棵子树占的高度：自下而上算，父节点再按子树高度垂直居中。
+	var extents: Dictionary = {}
+	_extent(root, sizes, extents)
+	# 每层取最宽的节点定列宽，避免长节点压到下一列。
+	var layer_widths: Dictionary = {}
+	_collect_layers(root, 0, sizes, layer_widths)
+	var layer_x: Dictionary = {}
 	var cursor := 0.0
-	var layers: Array = layer_heights.keys()
+	var layers: Array = layer_widths.keys()
 	layers.sort()
 	for depth in layers:
-		offsets[depth] = cursor
-		cursor += float(layer_heights[depth]) + V_GAP
+		layer_x[depth] = cursor
+		cursor += float(layer_widths[depth]) + LAYER_GAP
 	var nodes: Array[Dictionary] = []
 	var edges: Array[Dictionary] = []
-	_place(root, 0.0, 0, sizes, widths, offsets, nodes, edges)
+	_place(root, 0.0, 0, sizes, extents, layer_x, layer_widths, nodes, edges)
 	return {"nodes": nodes, "edges": edges}
 
 
@@ -86,65 +87,70 @@ static func _collect_sizes(node: Dictionary, measure: Callable, sizes: Dictionar
 		_collect_sizes(child, measure, sizes)
 
 
-## 自下而上算每棵子树占的宽度，写入 [param widths] 并返回该子树宽度。
-static func _extent(node: Dictionary, sizes: Dictionary, widths: Dictionary) -> float:
+## 自下而上算每棵子树占的高度，写入 [param extents] 并返回该子树高度。
+static func _extent(node: Dictionary, sizes: Dictionary, extents: Dictionary) -> float:
 	var node_id := int(node.get("id", 0))
-	var own: float = (sizes[node_id] as Vector2).x
+	var own: float = (sizes[node_id] as Vector2).y
 	var children: Array = node.get("children", [])
 	var total := 0.0
 	for index in children.size():
-		total += _extent(children[index], sizes, widths)
+		total += _extent(children[index], sizes, extents)
 		if index > 0:
-			total += H_GAP
-	var width := maxf(own, total)
-	widths[node_id] = width
-	return width
+			total += SIBLING_GAP
+	var height := maxf(own, total)
+	extents[node_id] = height
+	return height
 
 
-## 收集每一层里最高的节点高度。
+## 收集每一层里最宽的节点宽度。
 static func _collect_layers(
 	node: Dictionary,
 	depth: int,
 	sizes: Dictionary,
-	layer_heights: Dictionary
+	layer_widths: Dictionary
 ) -> void:
-	var height: float = (sizes[int(node.get("id", 0))] as Vector2).y
-	layer_heights[depth] = maxf(float(layer_heights.get(depth, 0.0)), height)
+	var width: float = (sizes[int(node.get("id", 0))] as Vector2).x
+	layer_widths[depth] = maxf(float(layer_widths.get(depth, 0.0)), width)
 	for child in node.get("children", []):
-		_collect_layers(child, depth + 1, sizes, layer_heights)
+		_collect_layers(child, depth + 1, sizes, layer_widths)
 
 
-## 摆放一棵子树：父节点对准子树中心，子节点在子树宽度内居中排开。
+## 摆放一棵子树：父节点在列内居中，子节点在子树高度内上下排开。
 static func _place(
 	node: Dictionary,
-	left: float,
+	top: float,
 	depth: int,
 	sizes: Dictionary,
-	widths: Dictionary,
-	offsets: Dictionary,
+	extents: Dictionary,
+	layer_x: Dictionary,
+	layer_widths: Dictionary,
 	nodes: Array[Dictionary],
 	edges: Array[Dictionary]
 ) -> void:
 	var node_id := int(node.get("id", 0))
 	var size: Vector2 = sizes[node_id]
-	var width := float(widths[node_id])
-	var center := left + width * 0.5
-	var position := Vector2(center - size.x * 0.5, float(offsets[depth]))
+	var height := float(extents[node_id])
+	var center := top + height * 0.5
+	var layer_width := float(layer_widths[depth])
+	var position := Vector2(
+		float(layer_x[depth]) + (layer_width - size.x) * 0.5,
+		center - size.y * 0.5
+	)
 	nodes.append(_make_row(node, size, position))
 	var children: Array = node.get("children", [])
 	if children.is_empty():
 		return
 	var total := 0.0
 	for index in children.size():
-		total += float(widths[int(children[index].get("id", 0))])
+		total += float(extents[int(children[index].get("id", 0))])
 		if index > 0:
-			total += H_GAP
-	var cursor := left + (width - total) * 0.5
+			total += SIBLING_GAP
+	var cursor := top + (height - total) * 0.5
 	for child in children:
 		var child_id := int(child.get("id", 0))
-		_place(child, cursor, depth + 1, sizes, widths, offsets, nodes, edges)
+		_place(child, cursor, depth + 1, sizes, extents, layer_x, layer_widths, nodes, edges)
 		edges.append({"from": node_id, "to": child_id})
-		cursor += float(widths[child_id]) + H_GAP
+		cursor += float(extents[child_id]) + SIBLING_GAP
 
 
 ## 组装一行节点数据。

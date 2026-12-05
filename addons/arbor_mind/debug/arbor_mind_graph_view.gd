@@ -6,7 +6,8 @@ extends VBoxContainer
 ## 节点图视图。
 ##
 ## 用 [code]GraphEdit[/code] 把快照里的状态机或行为树画成节点图，激活路径与正在运行的节点分别着色。[br]
-## 只负责渲染与转发选中，取数由调试面板传入。
+## 只负责渲染与转发选中，取数由调试面板传入。快照每 100 毫秒来一次，因此节点是原地更新的，
+## 不会每帧重建，否则用户的缩放与平移会被不断重置。
 ##
 
 
@@ -37,6 +38,12 @@ const PANEL_MARGIN: float = 8.0
 ## 标题与副标题之间留的缝。
 const TEXT_GAP: float = 4.0
 
+## 副标题控件的元数据键。
+const DETAIL_META := &"detail_label"
+
+## 节点配色状态的元数据键。
+const COLOR_META := &"node_color"
+
 
 ## 画布。
 var _graph: GraphEdit = null
@@ -46,6 +53,9 @@ var _nodes: Dictionary = {}
 
 ## 实例 ID 到节点尺寸的映射，用来算适配视图的包围盒。
 var _sizes: Dictionary = {}
+
+## 当前画出的连线，形如 [code]"1-2"[/code]，用来判断要不要重建连线。
+var _edges: PackedStringArray = PackedStringArray()
 
 ## 最近一次适配视图所用的实例标识。[br]
 ## 只在新实例出现时重新适配，避免周期性快照打断用户的缩放与平移。
@@ -62,20 +72,19 @@ func _init() -> void:
 ## 渲染一棵快照树。[br]
 ## 传入空字典时只清空画面。
 func render(root: Dictionary) -> void:
+	if root.is_empty():
+		clear()
+		return
 	var identity := int(root.get("id", 0))
 	var should_fit := identity != _fitted_for
-	_fitted_for = identity
-	clear()
-	if root.is_empty():
-		return
 	# 先用估算尺寸建节点，再用真实控件尺寸重排一次，避免文字撑开节点后互相压住。
 	var layout := ArborMindGraphLayout.build(root, _measure_node)
-	for row in layout.get("nodes", []):
-		_apply_row(row)
-	for edge in layout.get("edges", []):
-		_connect(edge)
+	var rows: Array = layout.get("nodes", [])
+	_apply_rows(rows)
+	_apply_edges(layout.get("edges", []))
 	# 快照每 100 毫秒来一次，每次都适配视图会让人没法自己缩放和平移。
 	if should_fit:
+		_fitted_for = identity
 		fit_view()
 
 
@@ -90,6 +99,8 @@ func clear() -> void:
 			child.queue_free()
 	_nodes.clear()
 	_sizes.clear()
+	_edges.clear()
+	_fitted_for = 0
 
 
 ## 当前画出的节点数量。
@@ -120,10 +131,10 @@ func get_node_size(node_id: int) -> Vector2:
 func get_node_detail(node_id: int) -> String:
 	if not _nodes.has(node_id):
 		return ""
-	for child in (_nodes[node_id] as GraphNode).get_children():
-		if child is Label:
-			return (child as Label).text
-	return ""
+	var detail: Label = (_nodes[node_id] as GraphNode).get_meta(DETAIL_META)
+	if detail == null:
+		return ""
+	return detail.text
 
 
 ## 把整张图缩放并滚动到可见范围里。
@@ -170,26 +181,32 @@ func _build_ui() -> void:
 	_graph.show_grid = true
 	_graph.minimap_enabled = false
 	_graph.right_disconnects = false
-	# 默认就能滚轮缩放、拖动平移；节点只读，不允许拖动连线。
+	# 滚轮缩放、拖动空白平移；节点只读，不允许拖动连线。
 	_graph.panning_scheme = GraphEdit.SCROLL_ZOOMS
 	_graph.zoom_min = 0.3
 	_graph.zoom_max = 1.6
 	_graph.zoom_step = 1.1
+	_graph.show_zoom_label = true
 	_graph.connection_lines_curvature = 0.0
 	_graph.node_selected.connect(_on_graph_node_selected)
 	add_child(_graph)
 
 
-## 供布局回调：拿到节点字典就建出（或复用）控件，返回它的真实尺寸。
+## 供布局回调：缺节点就建，返回该节点该占的尺寸。[br]
+## 刚建出来的节点还没进树、取不到主题字体，只能按文字度量估；等它进树后
+## 控件自己算出的最小尺寸更准（带着标题栏与内边距），取两者的大值。
 func _measure_node(row: Dictionary) -> Vector2:
 	var node_id := int(row.get("id", 0))
-	var graph_node: GraphNode = _nodes.get(node_id)
-	if graph_node == null:
-		graph_node = _create_node(row)
-		_nodes[node_id] = graph_node
-	# 不能用控件自己的最小尺寸：刚建出来的节点还没进树，取不到主题字体，
-	# 算出来的宽高是错的，等它进树后又会撑开，布局就会互相压住。
-	return _measure_text(row)
+	if not _nodes.has(node_id):
+		_nodes[node_id] = _create_node(row)
+	var text_size := _measure_text(row)
+	var graph_node: GraphNode = _nodes[node_id]
+	if not graph_node.is_inside_tree():
+		return text_size
+	var actual := graph_node.get_combined_minimum_size()
+	if actual.x <= 0.0 or actual.y <= 0.0:
+		return text_size
+	return Vector2(maxf(actual.x, text_size.x), maxf(actual.y, text_size.y))
 
 
 ## 按文字度量算节点尺寸。[br]
@@ -224,36 +241,77 @@ func _create_node(row: Dictionary) -> GraphNode:
 	detail.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	detail.add_theme_font_size_override("font_size", DETAIL_FONT_SIZE)
 	graph_node.add_child(detail)
+	graph_node.set_meta(DETAIL_META, detail)
 
 	var color := _color_for(ArborMindGraphLayout.state_of(row))
-	# 第一个子节点就是第一行，左右各开一个连接口。
+	# 第一个子节点就是第一行，左边进、右边出，连线自然从左往右。
 	graph_node.set_slot(0, true, 0, color, true, 0, color)
 	graph_node.add_theme_stylebox_override("panel", _panel_style(color))
+	graph_node.set_meta(COLOR_META, ArborMindGraphLayout.state_of(row))
 	_graph.add_child(graph_node)
 	return graph_node
 
 
-## 把布局算出来的坐标与尺寸落到控件上。
-func _apply_row(row: Dictionary) -> void:
-	var node_id := int(row.get("id", 0))
-	var graph_node: GraphNode = _nodes.get(node_id)
-	if graph_node == null:
-		return
-	var node_size: Vector2 = row.get("size", Vector2.ZERO)
-	graph_node.custom_minimum_size = node_size
-	graph_node.size = node_size
-	graph_node.position_offset = row.get("position", Vector2.ZERO)
-	_sizes[node_id] = node_size
+## 把布局算出来的文字、配色、坐标与尺寸落到既有控件上。[br]
+## 原地更新，不重建节点，否则画布的缩放与平移会被重置。
+func _apply_rows(rows: Array) -> void:
+	var alive: Dictionary = {}
+	for row in rows:
+		var node_id := int(row.get("id", 0))
+		alive[node_id] = true
+		var graph_node: GraphNode = _nodes.get(node_id)
+		if graph_node == null:
+			continue
+		graph_node.title = String(row.get("label", ""))
+		# 这里的 row 是布局产出的行，副标题与配色状态已经算好，直接取用。
+		var detail: Label = graph_node.get_meta(DETAIL_META)
+		if detail != null:
+			detail.text = String(row.get("detail", ""))
+		var state := String(row.get("state", "idle"))
+		if String(graph_node.get_meta(COLOR_META, "")) != state:
+			var color := _color_for(state)
+			graph_node.set_meta(COLOR_META, state)
+			graph_node.add_theme_stylebox_override("panel", _panel_style(color))
+			graph_node.set_slot(0, true, 0, color, true, 0, color)
+		var node_size: Vector2 = row.get("size", Vector2.ZERO)
+		if not graph_node.custom_minimum_size.is_equal_approx(node_size):
+			graph_node.custom_minimum_size = node_size
+		if not graph_node.size.is_equal_approx(node_size):
+			graph_node.size = node_size
+		var offset: Vector2 = row.get("position", Vector2.ZERO)
+		if not graph_node.position_offset.is_equal_approx(offset):
+			graph_node.position_offset = offset
+		_sizes[node_id] = node_size
+	# 快照里已经没有的节点要移除。
+	for node_id in _nodes.keys():
+		if alive.has(node_id):
+			continue
+		var stale: GraphNode = _nodes[node_id]
+		_graph.remove_child(stale)
+		stale.queue_free()
+		_nodes.erase(node_id)
+		_sizes.erase(node_id)
 
 
-func _connect(edge: Dictionary) -> void:
-	var from_id := int(edge.get("from", 0))
-	var to_id := int(edge.get("to", 0))
-	if not _nodes.has(from_id) or not _nodes.has(to_id):
+## 按需重建连线：节点集合或连线集合变化时才动，避免每个快照都清一遍。
+func _apply_edges(edges: Array) -> void:
+	var wanted := PackedStringArray()
+	for edge in edges:
+		wanted.append("%d-%d" % [int(edge.get("from", 0)), int(edge.get("to", 0))])
+		if not _nodes.has(int(edge.get("from", 0))) or not _nodes.has(int(edge.get("to", 0))):
+			continue
+	if wanted == _edges and _graph.get_connection_list().size() == wanted.size():
 		return
-	var from_node: GraphNode = _nodes[from_id]
-	var to_node: GraphNode = _nodes[to_id]
-	_graph.connect_node(from_node.name, 0, to_node.name, 0)
+	_graph.clear_connections()
+	_edges = wanted
+	for edge in edges:
+		var from_id := int(edge.get("from", 0))
+		var to_id := int(edge.get("to", 0))
+		if not _nodes.has(from_id) or not _nodes.has(to_id):
+			continue
+		var from_node: GraphNode = _nodes[from_id]
+		var to_node: GraphNode = _nodes[to_id]
+		_graph.connect_node(from_node.name, 0, to_node.name, 0)
 
 
 func _panel_style(color: Color) -> StyleBoxFlat:
