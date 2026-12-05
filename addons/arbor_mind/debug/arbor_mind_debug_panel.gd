@@ -122,6 +122,17 @@ var _wait_seconds: float = 0.0
 ## 是否已经提示过。
 var _wait_warned: bool = false
 
+## 用户手动折叠的结构行路径。[br]
+## 快照每 100 毫秒重绘一次结构树，不记住这个的话点了展开/收缩会立刻弹回去。
+var _collapsed_paths: Dictionary = {}
+
+## 用户手动展开的结构行路径。[br]
+## 行为树默认把没在运行的节点折起来，用户展开过就按用户的选择来。
+var _expanded_paths: Dictionary = {}
+
+## 用户当前选中的结构行路径，重绘后用来恢复选中。
+var _selected_path: String = ""
+
 
 func _init() -> void:
 	name = "ArborMind"
@@ -232,6 +243,7 @@ func _build_ui() -> void:
 	_structure.size_flags_horizontal = Control.SIZE_FILL
 	_structure.hide_root = true
 	_structure.item_selected.connect(_on_structure_selected)
+	_structure.item_collapsed.connect(_on_structure_collapsed)
 	split.add_child(_structure)
 
 	var right := VBoxContainer.new()
@@ -486,6 +498,7 @@ func _refresh_instances() -> void:
 func _render() -> void:
 	if _structure == null:
 		return
+	_capture_selection()
 	_structure.clear()
 	var instance := _current_instance()
 	if instance == null:
@@ -513,12 +526,79 @@ func _render() -> void:
 		_tick_rate_edit.set_value_no_signal(float(instance.get("tick_rate", 10.0)))
 		_status_label.text = "根状态：%s" % _status_text(int(instance.get("last_status", -1)))
 	_pause_button.text = "继续" if bool(instance.get("paused", false)) else "暂停"
+	_restore_selection()
 	_graph_view.render(tree_data)
 	_refresh_board()
 	_render_problems()
 	_render_watches()
 	_render_timeline()
 	_render_compare()
+
+
+## 结构行该不该折起来。[br]
+## 用户手动点过就听用户的，否则按调用方给的默认值。
+func _is_folded(path: String, default_folded: bool) -> bool:
+	if _expanded_paths.has(path):
+		return false
+	if _collapsed_paths.has(path):
+		return true
+	return default_folded
+
+
+## 记住用户对某一行的折叠操作。
+func _on_structure_collapsed(item: TreeItem) -> void:
+	var path := _item_path(item)
+	if path.is_empty():
+		return
+	if item.is_collapsed():
+		_collapsed_paths[path] = true
+		_expanded_paths.erase(path)
+	else:
+		_expanded_paths[path] = true
+		_collapsed_paths.erase(path)
+
+
+## 重绘前记下当前选中的行。
+func _capture_selection() -> void:
+	var item := _structure.get_selected()
+	if item == null:
+		return
+	_selected_path = _item_path(item)
+
+
+## 重绘后把选中还原回去，避免每次刷新都把用户选的行弄丢。
+func _restore_selection() -> void:
+	if _selected_path.is_empty():
+		return
+	var item := _find_structure_item(_structure.get_root(), _selected_path)
+	if item == null:
+		return
+	item.select(0)
+
+
+## 按路径在结构树里找一行。
+func _find_structure_item(item: TreeItem, path: String) -> TreeItem:
+	if item == null:
+		return null
+	if _item_path(item) == path:
+		return item
+	var child := item.get_first_child()
+	while child != null:
+		var found := _find_structure_item(child, path)
+		if found != null:
+			return found
+		child = child.get_next()
+	return null
+
+
+## 取结构行里存的节点路径。
+func _item_path(item: TreeItem) -> String:
+	if item == null:
+		return ""
+	var meta: Variant = item.get_metadata(0)
+	if not meta is Dictionary:
+		return ""
+	return String((meta as Dictionary).get("path", ""))
 
 
 ## 关掉五张表格里所有单元格的自动翻译。[br]
@@ -541,7 +621,7 @@ func _render_machine(parent: TreeItem, node: Dictionary) -> void:
 	if bool(node.get("active", false)):
 		item.set_custom_color(0, ACTIVE_COLOR)
 		item.set_custom_color(1, ACTIVE_COLOR)
-	item.set_collapsed(false)
+	item.set_collapsed(_is_folded(String(node.get("path", "")), true))
 	item.set_metadata(0, {"path": String(node.get("path", ""))})
 	if not String(node.get("path", "")).is_empty():
 		item.set_tooltip_text(0, String(node.get("path", "")))
@@ -558,7 +638,7 @@ func _render_behavior(parent: TreeItem, node: Dictionary) -> void:
 	if bool(node.get("running", false)):
 		item.set_custom_color(0, RUNNING_COLOR)
 		item.set_custom_color(1, RUNNING_COLOR)
-	item.set_collapsed(not bool(node.get("running", false)))
+	item.set_collapsed(_is_folded(String(node.get("path", "")), not bool(node.get("running", false))))
 	for child in node.get("children", []):
 		_render_behavior(item, child)
 

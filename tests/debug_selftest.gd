@@ -165,6 +165,18 @@ func _check_panel() -> void:
 	var label: Label = panel.get("_status_label")
 	_assert_true(label.text.contains("黑板不存在"), "回执失败原因显示在状态栏")
 
+	# 折叠与选中要在周期性重绘后保留，否则用户点了会立刻弹回。
+	var structure: Tree = panel.get("_structure")
+	var top := structure.get_root().get_first_child()
+	_assert_true(top != null, "结构树有节点行")
+	top.set_collapsed(true)
+	panel._on_structure_collapsed(top)
+	top.select(0)
+	panel.on_snapshot(ArborMindDebug.build_snapshot(root))
+	var rebuilt := structure.get_root().get_first_child()
+	_assert_true(rebuilt.is_collapsed(), "重绘后保留折叠状态")
+	_assert_true(structure.get_selected() != null, "重绘后保留选中行")
+
 	# 会话切换：开始新会话要清掉上一次的数据，结束时只改状态、不销毁面板。
 	panel.on_session_stopped()
 	_assert_true(label.text.contains("已结束"), "会话结束后状态栏提示已结束")
