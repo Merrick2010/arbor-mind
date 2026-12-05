@@ -149,7 +149,7 @@ board.has_value("player/mp")             # false
 
 - **结构视图**：选中状态机或行为树，检查器顶部出现「结构」树，带类型图标、激活路径与运行状态（运行中才有）。点击某一行会跳到对应节点。
 - **配置警告**：缺初始状态、`state_id` 重复、组合节点没有子节点、`BTState` 没挂树等问题会在场景树里标黄三角，并在检查器里列出文字说明。
-- **调试面板**（需要 F5 带调试运行）：底部「调试器」面板新增 `ArborMind` 标签页，分「结构 / 节点图 / 问题 / 时间线」四页——结构页看实时层级与状态码，节点页把同一棵树画成节点图，问题页集中列出配置警告与拒绝转移，时间线页保留最近的转移与收尾记录并支持监视表达式；右侧可以改黑板数值、发起转移、开关行为树、暂停、单步、求值表达式。
+- **调试面板**（需要 F5 带调试运行）：底部「调试器」面板新增 `ArborMind` 标签页，分「结构 / 节点图 / 问题 / 对比 / 时间线」五页——结构页看实时层级与状态码并按类型改写黑板值，节点页把同一棵树画成节点图，问题页集中列出配置警告与拒绝转移，对比页同屏对照所有实例，时间线页保留最近的转移与收尾记录并支持监视表达式；右侧可以改黑板数值、发起转移、开关行为树、暂停、单步、求值表达式。
 
 ## 运行内置自检
 
@@ -164,6 +164,7 @@ godot --headless --path . --script res://tests/blackboard_selftest.gd         # 
 godot --headless --path . --script res://tests/editor_structure_selftest.gd   # 结构视图 38 项
 godot --headless --path . --script res://tests/debug_graph_selftest.gd        # 节点图 22 项
 godot --headless --path . --script res://tests/debug_timeline_selftest.gd     # 时间线 11 项
+godot --headless --path . --script res://tests/debug_compare_selftest.gd      # 对比与类型化编辑 16 项
 ```
 
 两个演示场景：
@@ -195,7 +196,7 @@ addons/arbor_mind/
 └── icons/                     # 节点图标与来源说明（NOTICE.md）
 
 demo/                          # 状态机演示、行为树演示
-tests/                         # 七套无头自检
+tests/                         # 八套无头自检
 docs/使用参考.md               # 完整使用文档
 ```
 

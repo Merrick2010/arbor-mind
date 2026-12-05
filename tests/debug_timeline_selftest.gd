@@ -56,10 +56,10 @@ func _check_watch() -> void:
 func _check_panel() -> void:
 	var panel = PANEL_SCRIPT.new()
 	var tabs := panel.get_child(1) as TabContainer
-	_check("标签页数量", tabs.get_tab_count() == 4, "实际 %d" % tabs.get_tab_count())
-	_check("第四页是时间线", tabs.get_tab_title(3) == "时间线", tabs.get_tab_title(3))
+	_check("标签页数量", tabs.get_tab_count() == 5, "实际 %d" % tabs.get_tab_count())
+	_check("第五页是时间线", tabs.get_tab_title(4) == "时间线", tabs.get_tab_title(4))
 	panel.on_snapshot(_snapshot())
-	var timeline := tabs.get_child(3).get_child(1) as Tree
+	var timeline := tabs.get_child(4).get_child(1) as Tree
 	var rows := _row_count(timeline)
 	_check("时间线列出两条事件", rows == 2, "实际 %d" % rows)
 	panel._timeline_filter.text = "转移"

@@ -101,7 +101,7 @@ func _check_panel() -> void:
 	var tabs := panel.get_child(1) as TabContainer
 	_check("面板有标签页容器", tabs != null, "第二个子节点不是 TabContainer")
 	if tabs != null:
-		_check("标签页数量", tabs.get_tab_count() == 4, "实际 %d" % tabs.get_tab_count())
+		_check("标签页数量", tabs.get_tab_count() == 5, "实际 %d" % tabs.get_tab_count())
 		_check("第一页是结构", tabs.get_tab_title(0) == "结构", tabs.get_tab_title(0))
 		_check("第二页是节点图", tabs.get_tab_title(1) == "节点图", tabs.get_tab_title(1))
 		_check("第三页是问题", tabs.get_tab_title(2) == "问题", tabs.get_tab_title(2))

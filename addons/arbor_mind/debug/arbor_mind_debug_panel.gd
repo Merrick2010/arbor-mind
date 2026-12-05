@@ -52,8 +52,17 @@ var _structure: Tree = null
 ## 黑板键值表。
 var _board: Tree = null
 
-## 新值输入框。
+## 新值输入框：字符串与其它类型。
 var _value_edit: LineEdit = null
+
+## 新值数字框：int 与 float。
+var _value_number: SpinBox = null
+
+## 新值勾选框：bool。
+var _value_bool: CheckBox = null
+
+## 多实例对比表。
+var _compare: Tree = null
 
 ## 底部状态栏。
 var _status_label: Label = null
@@ -200,6 +209,18 @@ func _build_ui() -> void:
 	_value_edit.text_submitted.connect(_on_value_submitted)
 	value_row.add_child(_value_edit)
 
+	_value_number = SpinBox.new()
+	_value_number.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_value_number.min_value = -1000000.0
+	_value_number.max_value = 1000000.0
+	_value_number.step = 1.0
+	_value_number.visible = false
+	value_row.add_child(_value_number)
+
+	_value_bool = CheckBox.new()
+	_value_bool.visible = false
+	value_row.add_child(_value_bool)
+
 	var write_button := Button.new()
 	write_button.text = "写入"
 	write_button.pressed.connect(_on_write_pressed)
@@ -341,6 +362,23 @@ func _build_ui() -> void:
 	_problems.hide_root = true
 	_tabs.add_child(_problems)
 
+	var compare_page := VBoxContainer.new()
+	compare_page.name = "对比"
+	_tabs.add_child(compare_page)
+
+	_compare = Tree.new()
+	_compare.columns = 5
+	_compare.set_column_title(0, "实例")
+	_compare.set_column_title(1, "类型")
+	_compare.set_column_title(2, "状态")
+	_compare.set_column_title(3, "黑板")
+	_compare.set_column_title(4, "问题")
+	_compare.set_column_expand(0, true)
+	_compare.set_column_expand(2, true)
+	_compare.hide_root = true
+	_compare.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	compare_page.add_child(_compare)
+
 	var timeline_page := VBoxContainer.new()
 	timeline_page.name = "时间线"
 	_tabs.add_child(timeline_page)
@@ -406,6 +444,7 @@ func _render() -> void:
 		_render_problems()
 		_render_watches()
 		_render_timeline()
+		_render_compare()
 		return
 	var root := _structure.create_item()
 	var tree_data: Dictionary = instance.get("tree", {})
@@ -426,6 +465,7 @@ func _render() -> void:
 	_render_problems()
 	_render_watches()
 	_render_timeline()
+	_render_compare()
 
 
 func _render_machine(parent: TreeItem, node: Dictionary) -> void:
@@ -552,6 +592,38 @@ func _format_time(milliseconds: int) -> String:
 	return "+%.2fs" % offset
 
 
+## 渲染多实例对比表。
+func _render_compare() -> void:
+	_compare.clear()
+	var root := _compare.create_item()
+	# 每个路径上挂了几个问题，用来对照哪台机器配置有问题。
+	var counts: Dictionary = {}
+	for problem in _snapshot.get("problems", []):
+		var path := String(problem.get("path", ""))
+		counts[path] = int(counts.get(path, 0)) + 1
+	for instance in _snapshot.get("instances", []):
+		var item := _compare.create_item(root)
+		item.set_text(0, String(instance.get("name", "")))
+		item.set_tooltip_text(0, String(instance.get("path", "")))
+		var kind := String(instance.get("kind", ""))
+		item.set_text(1, "状态机" if kind == "machine" else "行为树")
+		if kind == "machine":
+			item.set_text(2, String(instance.get("active_path", "")))
+		else:
+			item.set_text(2, _status_text(int(instance.get("last_status", -1))))
+		item.set_text(3, "%d 项" % (instance.get("board", {}) as Dictionary).size())
+		item.set_text(4, "%d" % _count_problems(counts, String(instance.get("path", ""))))
+
+
+## 统计某台实例子树下挂了几个问题。
+func _count_problems(counts: Dictionary, path: String) -> int:
+	var total := 0
+	for key in counts:
+		if String(key).begins_with(path):
+			total += int(counts[key])
+	return total
+
+
 func _current_instance() -> Variant:
 	var instances: Array = _snapshot.get("instances", [])
 	if _instance_index < 0 or _instance_index >= instances.size():
@@ -663,7 +735,7 @@ func _on_board_selected() -> void:
 	_board_path = String(meta.get("path", ""))
 	var value: Variant = meta.get("value", null)
 	_board_type = _value_type(value)
-	_value_edit.text = _format_value(value)
+	_apply_value_to_editor(value)
 	_status_label.text = "已选中 %s（%s）" % [_board_path, _board_type]
 
 
@@ -676,7 +748,7 @@ func _on_write_pressed() -> void:
 		"op": "set_value",
 		"board_id": int(instance.get("board_id", 0)),
 		"path": _board_path,
-		"value": _value_edit.text,
+		"value": _read_value_editor(),
 		"type": _board_type,
 	})
 
@@ -760,6 +832,36 @@ func _on_eval_pressed() -> void:
 
 func _on_eval_submitted(_text: String) -> void:
 	_on_eval_pressed()
+
+
+## 按类型切换到合适的编辑控件，并填好当前值。
+func _apply_value_to_editor(value: Variant) -> void:
+	_value_edit.visible = _board_type == "string" or _board_type == "other"
+	_value_number.visible = _board_type == "int" or _board_type == "float"
+	_value_bool.visible = _board_type == "bool"
+	if _board_type == "bool":
+		_value_bool.button_pressed = bool(value)
+		return
+	if _board_type == "int":
+		_value_number.step = 1.0
+		_value_number.value = int(value)
+		return
+	if _board_type == "float":
+		_value_number.step = 0.1
+		_value_number.value = float(value)
+		return
+	_value_edit.text = _format_value(value)
+
+
+## 读出当前可见控件里的值。
+func _read_value_editor() -> String:
+	if _board_type == "bool":
+		return "true" if _value_bool.button_pressed else "false"
+	if _board_type == "int":
+		return str(int(_value_number.value))
+	if _board_type == "float":
+		return "%.6f" % _value_number.value
+	return _value_edit.text
 
 
 func _value_type(value: Variant) -> String:
