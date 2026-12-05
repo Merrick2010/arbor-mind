@@ -14,11 +14,17 @@ extends SMState
 
 ## 行为树返回 [code]SUCCESS[/code] 时要转移到的目标。[br]
 ## 留空则停留。
-@export var success_target: StringName = &""
+@export var success_target: StringName = &"":
+	set(value):
+		success_target = value
+		ArborMindStructure.refresh_warnings(self)
 
 ## 行为树返回 [code]FAILURE[/code] 时要转移到的目标。[br]
 ## 留空则停留。
-@export var failure_target: StringName = &""
+@export var failure_target: StringName = &"":
+	set(value):
+		failure_target = value
+		ArborMindStructure.refresh_warnings(self)
 
 ## 进入时是否重启行为树。
 @export var restart_on_enter: bool = true

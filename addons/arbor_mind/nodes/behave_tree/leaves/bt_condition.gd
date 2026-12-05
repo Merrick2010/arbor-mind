@@ -14,7 +14,12 @@ extends BTNode
 
 ## 条件表达式。[br]
 ## 为空时改走 check，可直接使用变量 actor 与 blackboard。
-@export_multiline var expression: String = ""
+@export_multiline var expression: String = "":
+	set(value):
+		expression = value
+		_compiled = null
+		_compiled_source = ""
+		ArborMindStructure.refresh_warnings(self)
 
 
 ## 已解析的表达式缓存。

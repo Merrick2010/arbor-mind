@@ -23,7 +23,10 @@ signal transition_rejected(target: StringName, message: String)
 
 ## 是否在进入场景树时自动启动。[br]
 ## 只有根状态机需要为 true。
-@export var auto_start: bool = true
+@export var auto_start: bool = true:
+	set(value):
+		auto_start = value
+		ArborMindStructure.refresh_warnings(self)
 
 ## 单帧内允许执行的转移次数上限，用于防止 [code]A→B→A[/code] 的死循环。
 @export var max_transitions_per_frame: int = 8

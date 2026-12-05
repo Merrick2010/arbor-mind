@@ -13,10 +13,16 @@ extends BTNode
 
 
 ## 判定为完成的路径，例如 /Patrol/Done。
-@export var done_path: StringName = &""
+@export var done_path: StringName = &"":
+	set(value):
+		done_path = value
+		ArborMindStructure.refresh_warnings(self)
 
 ## 判定为失败的路径，例如 /Patrol/Stuck。
-@export var fail_path: StringName = &""
+@export var fail_path: StringName = &"":
+	set(value):
+		fail_path = value
+		ArborMindStructure.refresh_warnings(self)
 
 
 ## 本节点驱动的子状态机。

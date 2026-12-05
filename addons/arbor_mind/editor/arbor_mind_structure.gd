@@ -66,6 +66,24 @@ static func build_rows(target: Node) -> Array[Dictionary]:
 	return rows
 
 
+##
+## 让指定节点及其上级重新计算配置警告。
+##
+## 编辑器只在结构或属性变化时重算，改完配置后黄三角不会自己消失，需要主动通知。[br]
+## 向上只走到本插件自己的节点，避免波及无关节点。
+static func refresh_warnings(node: Node) -> void:
+	if node == null or not Engine.is_editor_hint():
+		return
+	if not node.is_inside_tree():
+		return
+	var cursor: Node = node
+	while cursor != null:
+		if not (cursor is SMState or cursor is BTNode or cursor is BehaviorTree):
+			break
+		cursor.update_configuration_warnings()
+		cursor = cursor.get_parent()
+
+
 ## 按节点类型收集配置问题。[br]
 ## 没有问题时返回空数组。
 static func check_node(node: Node) -> PackedStringArray:

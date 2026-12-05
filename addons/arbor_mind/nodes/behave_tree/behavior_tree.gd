@@ -55,6 +55,20 @@ var _last_status: BTNode.Status = BTNode.Status.FAILURE
 var _accumulator: float = 0.0
 
 
+##
+## 进入场景树时挂上结构监听。
+##
+## 编辑器里子节点的增减会让父节点的警告变化，需要在变化后主动重算。
+func _enter_tree() -> void:
+	if not Engine.is_editor_hint():
+		return
+	if not child_entered_tree.is_connected(_on_child_changed):
+		child_entered_tree.connect(_on_child_changed)
+		child_exiting_tree.connect(_on_child_changed)
+		renamed.connect(_on_renamed)
+	ArborMindStructure.refresh_warnings(self)
+
+
 func _ready() -> void:
 	# 编辑器里只读结构即可，不自动驱动，避免编辑场景时跑逻辑。
 	if Engine.is_editor_hint():
@@ -209,3 +223,13 @@ func _find_running(node: BTNode) -> BTNode:
 func _apply_process_thread() -> void:
 	set_process(process_thread == ProcessThread.IDLE)
 	set_physics_process(process_thread == ProcessThread.PHYSICS)
+
+
+## 子节点增减或移出场景树后重算本节点的警告。
+func _on_child_changed(_node: Node) -> void:
+	ArborMindStructure.refresh_warnings(self)
+
+
+## 重命名后重算本节点的警告，因为标识会回退到节点名。
+func _on_renamed() -> void:
+	ArborMindStructure.refresh_warnings(self)

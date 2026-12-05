@@ -29,6 +29,20 @@ var _tree: BehaviorTree = null
 var _debug_status: int = -1
 
 
+##
+## 进入场景树时挂上结构监听。
+##
+## 编辑器里子节点的增减会让父节点的警告变化，需要在变化后主动重算。
+func _enter_tree() -> void:
+	if not Engine.is_editor_hint():
+		return
+	if not child_entered_tree.is_connected(_on_child_changed):
+		child_entered_tree.connect(_on_child_changed)
+		child_exiting_tree.connect(_on_child_changed)
+		renamed.connect(_on_renamed)
+	ArborMindStructure.refresh_warnings(self)
+
+
 ## 在编辑器中给出结构提示。[br]
 ## 对子节点有要求的节点覆写本方法。
 func _get_configuration_warnings() -> PackedStringArray:
@@ -106,3 +120,13 @@ func interrupt() -> void:
 ## 清空内部记忆，让下一次 [code]tick[/code] 从头开始。
 func restart() -> void:
 	pass
+
+
+## 子节点增减或移出场景树后重算本节点的警告。
+func _on_child_changed(_node: Node) -> void:
+	ArborMindStructure.refresh_warnings(self)
+
+
+## 重命名后重算本节点的警告，因为标识会回退到节点名。
+func _on_renamed() -> void:
+	ArborMindStructure.refresh_warnings(self)

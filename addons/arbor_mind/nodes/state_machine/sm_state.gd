@@ -15,11 +15,17 @@ extends Node
 
 ## 本机内的唯一标识。[br]
 ## 留空时取节点名。
-@export var state_id: StringName = &""
+@export var state_id: StringName = &"":
+	set(value):
+		state_id = value
+		ArborMindStructure.refresh_warnings(self)
 
 ## 是否为所属状态机的初始状态。[br]
 ## 同一台状态机内至多一个。
-@export var is_initial: bool = false
+@export var is_initial: bool = false:
+	set(value):
+		is_initial = value
+		ArborMindStructure.refresh_warnings(self)
 
 
 ## 所属状态机，由父级在收集子状态时写入。[br]
@@ -100,6 +106,30 @@ func handle_event(_event: StringName, _payload: Variant) -> bool:
 	return false
 
 
+##
+## 进入场景树时挂上结构监听。
+##
+## 编辑器里子节点的增减会让父节点的警告变化，需要在变化后主动重算。
+func _enter_tree() -> void:
+	if not Engine.is_editor_hint():
+		return
+	if not child_entered_tree.is_connected(_on_child_changed):
+		child_entered_tree.connect(_on_child_changed)
+		child_exiting_tree.connect(_on_child_changed)
+		renamed.connect(_on_renamed)
+	ArborMindStructure.refresh_warnings(self)
+
+
 ## 检查结构与配置问题，供编辑器在场景树与结构视图里提示。
 func _get_configuration_warnings() -> PackedStringArray:
 	return PackedStringArray()
+
+
+## 子节点增减或移出场景树后重算本节点的警告。
+func _on_child_changed(_node: Node) -> void:
+	ArborMindStructure.refresh_warnings(self)
+
+
+## 重命名后重算本节点的警告，因为标识会回退到节点名。
+func _on_renamed() -> void:
+	ArborMindStructure.refresh_warnings(self)
