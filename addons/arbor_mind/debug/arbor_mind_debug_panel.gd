@@ -206,8 +206,8 @@ func on_ack(ack: Dictionary) -> void:
 func _make_heading(text: String) -> Label:
 	var heading := Label.new()
 	heading.text = text
-	heading.add_theme_font_size_override("font_size", 12)
-	heading.add_theme_color_override("font_color", Color(0.62, 0.66, 0.72))
+	heading.add_theme_font_size_override("font_size", 15)
+	heading.add_theme_color_override("font_color", Color(0.86, 0.89, 0.94))
 	return heading
 
 
@@ -283,8 +283,8 @@ func _build_ui() -> void:
 	_board.set_column_expand(1, true)
 	_board.custom_minimum_size = Vector2(0.0, 120.0)
 	_board.hide_root = true
-	# 不拉伸：黑板只有几行时，让操作行紧跟在表格下方，而不是被推到面板底部。
-	_board.size_flags_vertical = Control.SIZE_FILL
+	# 吃掉右栏的富余高度：空白留在表格内部，操作行与监视表就不会被孤零零顶到下面。
+	_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_board.item_selected.connect(_on_board_selected)
 	right.add_child(_board)
 
@@ -437,11 +437,8 @@ func _build_ui() -> void:
 	_watch_tree.set_column_expand(0, true)
 	_watch_tree.set_column_expand(1, true)
 	_watch_tree.custom_minimum_size = Vector2(0.0, 88.0)
+	_watch_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(_watch_tree)
-
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_child(spacer)
 
 	_graph_view = GRAPH_SCRIPT.new()
 	_graph_view.name = "节点图"
