@@ -240,6 +240,24 @@ static func type_name(object: Object) -> String:
 	return object.get_class()
 
 
+## 关闭一棵 [Tree] 里所有单元格的自动翻译。[br]
+## 节点名与状态标识都是用户数据，撞上翻译表里的词会被改写（例如 Idle 变成“空闲”）。[br]
+## 树重建之后调用一次即可。
+static func disable_tree_translation(tree: Tree) -> void:
+	if tree == null:
+		return
+	_disable_item_translation(tree.get_root(), tree.columns)
+
+
+static func _disable_item_translation(item: TreeItem, columns: int) -> void:
+	if item == null:
+		return
+	for column in columns:
+		item.set_auto_translate_mode(column, Node.AUTO_TRANSLATE_MODE_DISABLED)
+	_disable_item_translation(item.get_first_child(), columns)
+	_disable_item_translation(item.get_next(), columns)
+
+
 static func _append_machine(
 	rows: Array[Dictionary], machine: StateMachine, depth: int, prefix: String
 ) -> void:

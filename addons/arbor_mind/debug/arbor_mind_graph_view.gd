@@ -25,6 +25,12 @@ const IDLE_COLOR := Color(0.55, 0.55, 0.58)
 ## 画布节点名前缀，选中时据此还原实例 ID。
 const NAME_PREFIX := "n"
 
+## 节点标题的字号。
+const TITLE_FONT_SIZE: int = 13
+
+## 副标题的字号。
+const DETAIL_FONT_SIZE: int = 11
+
 
 ## 画布。
 var _graph: GraphEdit = null
@@ -38,6 +44,8 @@ var _sizes: Dictionary = {}
 
 func _init() -> void:
 	name = "节点图"
+	# 节点名是用户数据，不能被翻译系统改写。
+	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_build_ui()
 
 
@@ -47,9 +55,10 @@ func render(root: Dictionary) -> void:
 	clear()
 	if root.is_empty():
 		return
-	var layout := ArborMindGraphLayout.build(root)
+	# 先用估算尺寸建节点，再用真实控件尺寸重排一次，避免文字撑开节点后互相压住。
+	var layout := ArborMindGraphLayout.build(root, _measure_node)
 	for row in layout.get("nodes", []):
-		_add_node(row)
+		_apply_row(row)
 	for edge in layout.get("edges", []):
 		_connect(edge)
 	fit_view()
@@ -59,6 +68,7 @@ func render(root: Dictionary) -> void:
 func clear() -> void:
 	if _graph == null:
 		return
+	_graph.clear_connections()
 	for child in _graph.get_children():
 		if child is GraphNode:
 			_graph.remove_child(child)
@@ -84,6 +94,11 @@ func get_node_position(node_id: int) -> Vector2:
 	if not _nodes.has(node_id):
 		return Vector2.ZERO
 	return (_nodes[node_id] as GraphNode).position_offset
+
+
+## 某个节点的画布尺寸，用于自检。
+func get_node_size(node_id: int) -> Vector2:
+	return _sizes.get(node_id, Vector2.ZERO)
 
 
 ## 把整张图缩放并滚动到可见范围里。
@@ -132,17 +147,32 @@ func _build_ui() -> void:
 	add_child(_graph)
 
 
-func _add_node(row: Dictionary) -> void:
+## 供布局回调：拿到节点字典就建出（或复用）控件，返回它的真实尺寸。
+func _measure_node(row: Dictionary) -> Vector2:
+	var node_id := int(row.get("id", 0))
+	var graph_node: GraphNode = _nodes.get(node_id)
+	if graph_node == null:
+		graph_node = _create_node(row)
+		_nodes[node_id] = graph_node
+	var minimum := graph_node.get_combined_minimum_size()
+	return Vector2(
+		clampf(minimum.x, ArborMindGraphLayout.NODE_WIDTH_MIN, ArborMindGraphLayout.NODE_WIDTH_MAX),
+		maxf(minimum.y, 1.0)
+	)
+
+
+## 建一个画布节点。
+func _create_node(row: Dictionary) -> GraphNode:
 	var node_id := int(row.get("id", 0))
 	var graph_node := GraphNode.new()
 	graph_node.name = "%s%d" % [NAME_PREFIX, node_id]
 	graph_node.title = String(row.get("label", ""))
-	graph_node.position_offset = row.get("position", Vector2.ZERO)
-	graph_node.custom_minimum_size = row.get("size", Vector2.ZERO)
+	graph_node.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 
 	var detail := Label.new()
 	detail.text = String(row.get("detail", ""))
-	detail.add_theme_font_size_override("font_size", 11)
+	detail.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	detail.add_theme_font_size_override("font_size", DETAIL_FONT_SIZE)
 	graph_node.add_child(detail)
 
 	var color := _color_for(String(row.get("state", "idle")))
@@ -150,8 +180,20 @@ func _add_node(row: Dictionary) -> void:
 	graph_node.set_slot(0, true, 0, color, true, 0, color)
 	graph_node.add_theme_stylebox_override("panel", _panel_style(color))
 	_graph.add_child(graph_node)
-	_nodes[node_id] = graph_node
-	_sizes[node_id] = row.get("size", Vector2.ZERO)
+	return graph_node
+
+
+## 把布局算出来的坐标与尺寸落到控件上。
+func _apply_row(row: Dictionary) -> void:
+	var node_id := int(row.get("id", 0))
+	var graph_node: GraphNode = _nodes.get(node_id)
+	if graph_node == null:
+		return
+	var node_size: Vector2 = row.get("size", Vector2.ZERO)
+	graph_node.custom_minimum_size = node_size
+	graph_node.size = node_size
+	graph_node.position_offset = row.get("position", Vector2.ZERO)
+	_sizes[node_id] = node_size
 
 
 func _connect(edge: Dictionary) -> void:

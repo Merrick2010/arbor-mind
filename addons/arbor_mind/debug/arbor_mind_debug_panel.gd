@@ -125,6 +125,8 @@ var _wait_warned: bool = false
 func _init() -> void:
 	name = "ArborMind"
 	custom_minimum_size = Vector2(0, 260)
+	# 面板里显示的都是用户数据，统一关掉自动翻译，避免 Idle 之类被本地化。
+	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_build_ui()
 
 
@@ -151,6 +153,7 @@ func on_snapshot(payload: Dictionary) -> void:
 	_wait_warned = false
 	_refresh_instances()
 	_render()
+	_disable_tree_translation()
 
 
 ## 收到指令回执时更新状态栏。
@@ -492,6 +495,17 @@ func _render() -> void:
 	_render_compare()
 
 
+## 关掉五张表格里所有单元格的自动翻译。[br]
+## 节点名、路径、状态标识都是用户数据，撞上翻译表里的词会被改写。
+func _disable_tree_translation() -> void:
+	ArborMindStructure.disable_tree_translation(_structure)
+	ArborMindStructure.disable_tree_translation(_board)
+	ArborMindStructure.disable_tree_translation(_problems)
+	ArborMindStructure.disable_tree_translation(_compare)
+	ArborMindStructure.disable_tree_translation(_timeline)
+	ArborMindStructure.disable_tree_translation(_watch_tree)
+
+
 func _render_machine(parent: TreeItem, node: Dictionary) -> void:
 	if node.is_empty():
 		return
@@ -721,6 +735,7 @@ func _on_unwatch_pressed() -> void:
 
 func _on_timeline_filter_changed(_text: String) -> void:
 	_render_timeline()
+	ArborMindStructure.disable_tree_translation(_timeline)
 
 
 func _on_graph_node_selected(node_id: int) -> void:

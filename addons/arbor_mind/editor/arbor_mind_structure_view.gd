@@ -37,6 +37,8 @@ var _refreshing: bool = false
 func _init() -> void:
 	name = "ArborMindStructure"
 	custom_minimum_size = Vector2(0, 220)
+	# 这里显示的全是节点名与状态标识，不能被翻译系统改写。
+	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_build_ui()
 
 
@@ -67,6 +69,8 @@ func refresh() -> void:
 		var item := _populate(chain[depth], row)
 		chain.resize(depth + 1)
 		chain.append(item)
+	# 节点名是用户数据，不能被翻译系统改写。
+	ArborMindStructure.disable_tree_translation(_tree)
 	_show_warnings()
 	_refreshing = false
 

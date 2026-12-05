@@ -24,6 +24,7 @@ var _failures: int = 0
 func _initialize() -> void:
 	_check_layout()
 	_check_layout_width()
+	_check_layout_measured()
 	_check_view()
 	_check_problems()
 	_check_panel()
@@ -64,6 +65,41 @@ func _check_layout_width() -> void:
 	_check("长标签截断到最大宽度", is_equal_approx(long_size.x, 260.0), "%.1f" % long_size.x)
 
 
+## 校验按实测尺寸布局：层高取最高节点，同层兄弟不重叠。
+func _check_layout_measured() -> void:
+	# 根节点高 40，两个子节点分别高 72 与 40，第一层高度应为 72。
+	var sizes := {1: Vector2(140.0, 40.0), 2: Vector2(120.0, 72.0), 3: Vector2(180.0, 40.0)}
+	var layout := ArborMindGraphLayout.build(_machine_tree(), func(row: Dictionary) -> Vector2:
+		return sizes[int(row.get("id", 0))]
+	)
+	var nodes: Array = layout.get("nodes", [])
+	_check("实测布局节点数", nodes.size() == 3, "实际 %d" % nodes.size())
+	var root: Dictionary = nodes[0]
+	var first: Dictionary = nodes[1]
+	var second: Dictionary = nodes[2]
+	_check(
+		"层高按最高节点算",
+		is_equal_approx(first["position"].y, 40.0 + ArborMindGraphLayout.V_GAP),
+		"y=%.1f" % first["position"].y
+	)
+	_check("同级节点同高", is_equal_approx(first["position"].y, second["position"].y), "y 不一致")
+	var first_right: float = first["position"].x + first["size"].x
+	var second_left: float = second["position"].x
+	_check(
+		"同层兄弟不重叠",
+		first_right <= second_left,
+		"%.1f > %.1f" % [first_right, second_left]
+	)
+	var root_center: float = root["position"].x + root["size"].x * 0.5
+	# 子树中心 = 第一个孩子左边缘到最后一个孩子右边缘的中点。
+	var span_center: float = (first["position"].x + second["position"].x + second["size"].x) * 0.5
+	_check(
+		"父节点仍对准子树中心",
+		absf(root_center - span_center) < 0.5,
+		"%.1f vs %.1f" % [root_center, span_center]
+	)
+
+
 ## 校验节点图视图：建节点、连线、清空与坐标。
 func _check_view() -> void:
 	var view = GRAPH_SCRIPT.new()
@@ -71,6 +107,15 @@ func _check_view() -> void:
 	_check("视图画出节点", view.get_node_count() == 3, "实际 %d" % view.get_node_count())
 	_check("视图画出连线", view.get_connection_count() == 2, "实际 %d" % view.get_connection_count())
 	_check("视图记录坐标", view.get_node_position(3).y > 0.0, "y=%.1f" % view.get_node_position(3).y)
+	_check("视图记录尺寸", view.get_node_size(2).y > 0.0, "size=%s" % view.get_node_size(2))
+	var second := view.get_node_position(2)
+	var third := view.get_node_position(3)
+	var second_right: float = second.x + view.get_node_size(2).x
+	_check(
+		"视图里兄弟节点不重叠",
+		second_right <= third.x,
+		"%.1f > %.1f" % [second_right, third.x]
+	)
 	view.render({})
 	_check("空数据清空画面", view.get_node_count() == 0, "实际 %d" % view.get_node_count())
 	view.free()
