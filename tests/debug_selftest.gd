@@ -165,6 +165,14 @@ func _check_panel() -> void:
 	var label: Label = panel.get("_status_label")
 	_assert_true(label.text.contains("黑板不存在"), "回执失败原因显示在状态栏")
 
+	# 会话切换：开始新会话要清掉上一次的数据，结束时只改状态、不销毁面板。
+	panel.on_session_stopped()
+	_assert_true(label.text.contains("已结束"), "会话结束后状态栏提示已结束")
+	panel.on_session_started()
+	_assert_equal(panel.get("_instance_index"), -1, "新会话重置选中的实例")
+	_assert_true((panel.get("_snapshot") as Dictionary).is_empty(), "新会话清空旧快照")
+	_assert_true(label.text.contains("等待游戏数据"), "新会话提示等待数据")
+
 	machine.queue_free()
 	panel.queue_free()
 

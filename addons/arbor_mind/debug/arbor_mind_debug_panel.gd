@@ -144,6 +144,26 @@ func _process(delta: float) -> void:
 	_status_label.text = "调试会话已连接，但没收到数据：请用 F5 运行并调试，且场景里要有状态机或行为树"
 
 
+## 新会话开始：清掉上一次运行留下的数据，避免界面显示过期内容。
+func on_session_started() -> void:
+	_snapshot = {}
+	_instance_index = -1
+	_board_path = ""
+	_received_snapshot = false
+	_wait_seconds = 0.0
+	_wait_warned = false
+	_result_label.text = ""
+	_refresh_instances()
+	_render()
+	# 渲染会按“有没有实例”改写状态栏，这里最后再覆盖成会话级提示。
+	_status_label.text = "等待游戏数据…"
+
+
+## 会话结束：保留界面与标签页，只把状态改掉，等下一次运行重新绑定。
+func on_session_stopped() -> void:
+	_status_label.text = "游戏进程已结束，等待下一次运行"
+
+
 ## 收到快照时刷新面板。
 func on_snapshot(payload: Dictionary) -> void:
 	if int(payload.get("version", 0)) != 1:

@@ -14,27 +14,32 @@ extends EditorDebuggerPlugin
 const PANEL_SCRIPT := preload("res://addons/arbor_mind/debug/arbor_mind_debug_panel.gd")
 
 
-## 会话编号到面板的映射。
-var _panels: Dictionary = {}
+## 唯一的调试面板。[br]
+## 面板跨会话复用：摘标签页或释放面板会让调试器的标签栏失去这一项，
+## 表现为结束一次游戏后 ArborMind 标签页永久消失。
+var _panel: Variant = null
 
-## 会话编号到会话对象的映射。[br]
-## 会话结束后要凭它把标签页摘掉，只留面板指针不够用。
-var _sessions: Dictionary = {}
+## 面板当前绑定的会话编号。
+var _session_id: int = -1
 
 
 func _setup_session(session_id: int) -> void:
 	var session := get_session(session_id)
 	if session == null:
 		return
-	# 同一个编号万一被复用，先把旧面板收掉，避免留下连不到进程的死标签页。
-	_dispose_panel(session_id)
-	var panel: Variant = PANEL_SCRIPT.new()
-	panel.session = session
-	panel.name = "ArborMind"
-	session.add_session_tab(panel)
+	if _panel == null or not is_instance_valid(_panel):
+		_panel = PANEL_SCRIPT.new()
+		_panel.name = "ArborMind"
+	_panel.session = session
+	# 面板可能还挂在上一轮会话的标签容器里，先摘下来再加进新会话，
+	# 否则 add_session_tab 会因为控件已经有父节点而失败。
+	var holder: Node = (_panel as Control).get_parent()
+	if holder != null:
+		holder.remove_child(_panel)
+	session.add_session_tab(_panel)
 	session.stopped.connect(_on_session_stopped.bind(session_id))
-	_panels[session_id] = panel
-	_sessions[session_id] = session
+	_session_id = session_id
+	_panel.on_session_started()
 
 
 func _has_capture(capture: String) -> bool:
@@ -43,8 +48,11 @@ func _has_capture(capture: String) -> bool:
 
 
 func _capture(message: String, data: Array, session_id: int) -> bool:
-	var panel: Variant = _panels.get(session_id)
-	if panel == null:
+	# 只把当前绑定会话的数据交给面板，上一次运行的迟到消息直接丢掉。
+	if session_id != _session_id:
+		return true
+	var panel: Variant = _panel
+	if panel == null or not is_instance_valid(panel):
 		return true
 	if data.is_empty() or not data[0] is Dictionary:
 		return true
@@ -56,18 +64,8 @@ func _capture(message: String, data: Array, session_id: int) -> bool:
 
 
 func _on_session_stopped(session_id: int) -> void:
-	_dispose_panel(session_id)
-
-
-## 摘掉面板的标签页并释放它。[br]
-## 不这么做的话，第二次运行游戏时会留下上一次的死标签页，
-## 它的 session 已经失效，看上去就像连不上进程、刷新也没反应。
-func _dispose_panel(session_id: int) -> void:
-	var panel: Variant = _panels.get(session_id)
-	var session: Variant = _sessions.get(session_id)
-	if panel != null and is_instance_valid(panel):
-		if session != null and is_instance_valid(session):
-			session.remove_session_tab(panel)
-		panel.queue_free()
-	_panels.erase(session_id)
-	_sessions.erase(session_id)
+	if session_id != _session_id:
+		return
+	if _panel == null or not is_instance_valid(_panel):
+		return
+	_panel.on_session_stopped()
