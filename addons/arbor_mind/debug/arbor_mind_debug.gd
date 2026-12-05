@@ -24,9 +24,19 @@ const SNAPSHOT_INTERVAL: float = 0.1
 ## 中枢节点名，用来避免重复创建。
 const HUB_NAME: StringName = &"ArborMindDebugHub"
 
+## 转移拒绝记录的上限。
+const MAX_REJECTIONS: int = 50
+
 
 ## 距下一次推送的累计时间。
 var _accumulator: float = 0.0
+
+## 最近捕获的转移拒绝记录。[br]
+## 只保留最近 [constant MAX_REJECTIONS] 条，避免长时间运行后无限增长。
+var _rejections: Array[Dictionary] = []
+
+## 已经连过信号的状态机实例 ID，避免重复连接。
+var _watched: Array[int] = []
 
 
 ## 确保调试中枢存在。[br]
@@ -71,8 +81,45 @@ func _exit_tree() -> void:
 func push_snapshot() -> void:
 	if not EngineDebugger.is_active():
 		return
+	_sync_rejections()
 	var snapshot := build_snapshot(get_tree().root)
+	# 拒绝记录只有运行中的中枢知道，单独并进快照。
+	snapshot["rejections"] = _rejections.duplicate(true)
 	EngineDebugger.send_message(String(CAPTURE_NAME) + ":snapshot", [snapshot])
+
+
+## 扫描场景树，给新出现的状态机接上拒绝转移的信号。[br]
+## 场景是运行中动态加载的，因此每次推送前都补一遍。
+func _sync_rejections() -> void:
+	var root := get_tree().root
+	if root != null:
+		_watch_node(root)
+
+
+## 递归给状态机接信号，已接过的按实例 ID 跳过。
+func _watch_node(node: Node) -> void:
+	if node is StateMachine:
+		var machine := node as StateMachine
+		var id := machine.get_instance_id()
+		if not _watched.has(id):
+			_watched.append(id)
+			machine.transition_rejected.connect(_on_rejected)
+	for child in node.get_children():
+		_watch_node(child)
+
+
+## 记下一条拒绝记录，超出上限时丢掉最旧的。
+func _on_rejected(target: StringName, message: String) -> void:
+	_rejections.append({"target": String(target), "message": message})
+	if _rejections.size() > MAX_REJECTIONS:
+		_rejections.remove_at(0)
+
+
+## 节点在场景树里的路径；尚未入树时退回节点名。
+static func _node_path(node: Node) -> String:
+	if node.is_inside_tree():
+		return String(node.get_path())
+	return String(node.name)
 
 
 ## 采集整棵场景树下的状态机与行为树，组装成一份快照。
@@ -83,7 +130,30 @@ static func build_snapshot(root: Node) -> Dictionary:
 	return {
 		"version": PROTOCOL_VERSION,
 		"instances": instances,
+		"problems": _collect_problems(root),
 	}
+
+
+## 采集整棵场景树下的配置问题。[br]
+## 与编辑器里的黄三角用同一套规则，运行期也能在面板里看到。
+static func _collect_problems(root: Node) -> Array[Dictionary]:
+	var problems: Array[Dictionary] = []
+	if root == null:
+		return problems
+	_walk_problems(root, problems)
+	return problems
+
+
+## 递归收集单个节点的问题。
+static func _walk_problems(node: Node, out: Array[Dictionary]) -> void:
+	if node is SMState or node is BTNode:
+		for message in ArborMindStructure.check_node(node):
+			out.append({
+				"path": _node_path(node),
+				"message": String(message),
+			})
+	for child in node.get_children():
+		_walk_problems(child, out)
 
 
 ## 把黑板的嵌套字典摊平成 "player/hp" 这样的路径表，方便面板逐行展示。

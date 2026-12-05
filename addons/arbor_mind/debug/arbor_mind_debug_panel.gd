@@ -24,6 +24,9 @@ const ACTIVE_COLOR := Color(0.35, 0.85, 0.45)
 ## 正在运行节点的高亮色。
 const RUNNING_COLOR := Color(1.0, 0.78, 0.25)
 
+## 节点图视图脚本。
+const GRAPH_SCRIPT := preload("res://addons/arbor_mind/debug/arbor_mind_graph_view.gd")
+
 
 ## 该面板所属的调试会话，用来把指令送回游戏进程。
 var session: EditorDebuggerSession = null
@@ -76,6 +79,15 @@ var _expression_edit: LineEdit = null
 ## 表达式求值结果。
 var _result_label: Label = null
 
+## 三个视图的标签页容器。
+var _tabs: TabContainer = null
+
+## 节点图视图。
+var _graph_view = null
+
+## 问题列表：配置警告与运行时拒绝转移。
+var _problems: Tree = null
+
 
 func _init() -> void:
 	name = "ArborMind"
@@ -126,9 +138,14 @@ func _build_ui() -> void:
 	refresh.pressed.connect(_on_refresh_pressed)
 	toolbar.add_child(refresh)
 
+	_tabs = TabContainer.new()
+	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(_tabs)
+
 	var split := HSplitContainer.new()
+	split.name = "结构"
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(split)
+	_tabs.add_child(split)
 
 	_structure = Tree.new()
 	_structure.columns = 2
@@ -266,6 +283,21 @@ func _build_ui() -> void:
 	_result_label.text = "可用变量：node、tree、machine、actor、blackboard、state、leaf"
 	right.add_child(_result_label)
 
+	_graph_view = GRAPH_SCRIPT.new()
+	_graph_view.name = "节点图"
+	_graph_view.node_selected.connect(_on_graph_node_selected)
+	_tabs.add_child(_graph_view)
+
+	_problems = Tree.new()
+	_problems.name = "问题"
+	_problems.columns = 2
+	_problems.set_column_title(0, "节点")
+	_problems.set_column_title(1, "问题")
+	_problems.set_column_expand(0, true)
+	_problems.set_column_expand(1, true)
+	_problems.hide_root = true
+	_tabs.add_child(_problems)
+
 	_status_label = Label.new()
 	_status_label.text = "等待游戏进程连接…"
 	add_child(_status_label)
@@ -301,6 +333,8 @@ func _render() -> void:
 		_machine_row.visible = false
 		_tree_row.visible = false
 		_pause_button.text = "暂停"
+		_graph_view.render({})
+		_render_problems()
 		return
 	var root := _structure.create_item()
 	var tree_data: Dictionary = instance.get("tree", {})
@@ -316,7 +350,9 @@ func _render() -> void:
 		_tick_rate_edit.set_value_no_signal(float(instance.get("tick_rate", 10.0)))
 		_status_label.text = "根状态：%s" % _status_text(int(instance.get("last_status", -1)))
 	_pause_button.text = "继续" if bool(instance.get("paused", false)) else "暂停"
+	_graph_view.render(tree_data)
 	_refresh_board()
+	_render_problems()
 
 
 func _render_machine(parent: TreeItem, node: Dictionary) -> void:
@@ -379,6 +415,26 @@ func _refresh_board() -> void:
 		item.set_metadata(0, {"path": String(key), "value": value})
 
 
+## 渲染问题列表：配置警告在前，运行时拒绝转移在后。
+func _render_problems() -> void:
+	_problems.clear()
+	# 先建隐藏的根，后续条目都挂在它下面，否则第一条会被当成根。
+	var root := _problems.create_item()
+	for item in _snapshot.get("problems", []):
+		var row := _problems.create_item(root)
+		var path := String(item.get("path", ""))
+		row.set_text(0, path.get_file() if not path.is_empty() else "—")
+		row.set_text(1, String(item.get("message", "")))
+		row.set_tooltip_text(0, path)
+	for item in _snapshot.get("rejections", []):
+		var row := _problems.create_item(root)
+		row.set_text(0, "拒绝转移")
+		row.set_text(1, "%s：%s" % [
+			String(item.get("target", "")),
+			String(item.get("message", "")),
+		])
+
+
 func _current_instance() -> Variant:
 	var instances: Array = _snapshot.get("instances", [])
 	if _instance_index < 0 or _instance_index >= instances.size():
@@ -412,6 +468,30 @@ func _on_structure_selected() -> void:
 	# 点中状态节点时顺手填好转移目标，避免手敲路径。
 	if not path.is_empty():
 		_target_edit.text = path
+
+
+func _on_graph_node_selected(node_id: int) -> void:
+	var instance := _current_instance()
+	if instance == null:
+		return
+	var path := _find_path(instance.get("tree", {}), node_id)
+	if path.is_empty():
+		return
+	_target_edit.text = path
+	_status_label.text = "已选中 %s" % path
+
+
+## 在快照树里按实例 ID 找回节点路径。
+func _find_path(node: Dictionary, node_id: int) -> String:
+	if node.is_empty():
+		return ""
+	if int(node.get("id", 0)) == node_id:
+		return String(node.get("path", ""))
+	for child in node.get("children", []):
+		var found := _find_path(child, node_id)
+		if not found.is_empty():
+			return found
+	return ""
 
 
 func _on_refresh_pressed() -> void:

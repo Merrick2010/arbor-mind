@@ -149,7 +149,7 @@ board.has_value("player/mp")             # false
 
 - **结构视图**：选中状态机或行为树，检查器顶部出现「结构」树，带类型图标、激活路径与运行状态（运行中才有）。点击某一行会跳到对应节点。
 - **配置警告**：缺初始状态、`state_id` 重复、组合节点没有子节点、`BTState` 没挂树等问题会在场景树里标黄三角，并在检查器里列出文字说明。
-- **调试面板**（需要 F5 带调试运行）：底部「调试器」面板新增 `ArborMind` 标签页，左侧看状态机/行为树的实时结构与状态码，右侧可以改黑板数值、发起转移、开关行为树、暂停、单步、求值表达式。
+- **调试面板**（需要 F5 带调试运行）：底部「调试器」面板新增 `ArborMind` 标签页，分「结构 / 节点图 / 问题」三页——结构页看实时层级与状态码，节点页把同一棵树画成节点图，问题页集中列出配置警告与拒绝转移；右侧可以改黑板数值、发起转移、开关行为树、暂停、单步、求值表达式。
 
 ## 运行内置自检
 
@@ -162,6 +162,7 @@ godot --headless --path . --script res://tests/bt_selftest.gd                 # 
 godot --headless --path . --script res://tests/debug_selftest.gd              # 调试数据层 44 项
 godot --headless --path . --script res://tests/blackboard_selftest.gd         # 黑板 23 项
 godot --headless --path . --script res://tests/editor_structure_selftest.gd   # 结构视图 38 项
+godot --headless --path . --script res://tests/debug_graph_selftest.gd        # 节点图 22 项
 ```
 
 两个演示场景：
@@ -193,7 +194,7 @@ addons/arbor_mind/
 └── icons/                     # 节点图标与来源说明（NOTICE.md）
 
 demo/                          # 状态机演示、行为树演示
-tests/                         # 五套无头自检
+tests/                         # 六套无头自检
 docs/使用参考.md               # 完整使用文档
 ```
 
@@ -201,8 +202,8 @@ docs/使用参考.md               # 完整使用文档
 
 - 结构视图不会自动刷新，切走再切回来或点「刷新」才会重建。
 - 调试面板只在编辑器 F5 调试运行时有效，导出的正式包不会启用。
-- 编辑器里脚本是占位实例，只能读写属性、不能调用实例方法，因此结构视图只读属性；节点脚本不必加 `@tool`。
-- 没有 GraphEdit 节点图视图；状态机与行为树都按树形结构展示。
+- 结构视图只读节点属性，不调用实例方法，因此不依赖 `@tool`；但场景树里的黄三角要求节点脚本自己标 `@tool`（内置节点已标好）。
+- 节点图是按快照自动排布的只读视图，不支持手动拖动后保存布局。
 
 ## 文档
 
