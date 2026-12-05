@@ -31,6 +31,12 @@ const TITLE_FONT_SIZE: int = 13
 ## 副标题的字号。
 const DETAIL_FONT_SIZE: int = 11
 
+## 节点面板的内边距，与面板样式的 [code]content_margin[/code] 保持一致。
+const PANEL_MARGIN: float = 8.0
+
+## 标题与副标题之间留的缝。
+const TEXT_GAP: float = 4.0
+
 
 ## 画布。
 var _graph: GraphEdit = null
@@ -40,6 +46,10 @@ var _nodes: Dictionary = {}
 
 ## 实例 ID 到节点尺寸的映射，用来算适配视图的包围盒。
 var _sizes: Dictionary = {}
+
+## 最近一次适配视图所用的实例标识。[br]
+## 只在新实例出现时重新适配，避免周期性快照打断用户的缩放与平移。
+var _fitted_for: int = 0
 
 
 func _init() -> void:
@@ -52,6 +62,9 @@ func _init() -> void:
 ## 渲染一棵快照树。[br]
 ## 传入空字典时只清空画面。
 func render(root: Dictionary) -> void:
+	var identity := int(root.get("id", 0))
+	var should_fit := identity != _fitted_for
+	_fitted_for = identity
 	clear()
 	if root.is_empty():
 		return
@@ -61,7 +74,9 @@ func render(root: Dictionary) -> void:
 		_apply_row(row)
 	for edge in layout.get("edges", []):
 		_connect(edge)
-	fit_view()
+	# 快照每 100 毫秒来一次，每次都适配视图会让人没法自己缩放和平移。
+	if should_fit:
+		fit_view()
 
 
 ## 清空画布。
@@ -101,6 +116,16 @@ func get_node_size(node_id: int) -> Vector2:
 	return _sizes.get(node_id, Vector2.ZERO)
 
 
+## 某个节点框里的副标题文字，用于自检。
+func get_node_detail(node_id: int) -> String:
+	if not _nodes.has(node_id):
+		return ""
+	for child in (_nodes[node_id] as GraphNode).get_children():
+		if child is Label:
+			return (child as Label).text
+	return ""
+
+
 ## 把整张图缩放并滚动到可见范围里。
 func fit_view() -> void:
 	if _graph == null or _nodes.is_empty():
@@ -119,8 +144,10 @@ func fit_view() -> void:
 	if viewport.x <= 80.0 or viewport.y <= 80.0:
 		return
 	var zoom := minf((viewport.x - 80.0) / bounds.size.x, (viewport.y - 80.0) / bounds.size.y)
-	_graph.zoom = clampf(zoom, 0.25, 1.0)
-	_graph.scroll_offset = (bounds.position - Vector2(40.0, 40.0)) * _graph.zoom
+	_graph.zoom = clampf(zoom, 0.45, 1.0)
+	var scaled := bounds.size * _graph.zoom
+	var margin := (viewport - scaled) * 0.5
+	_graph.scroll_offset = bounds.position * _graph.zoom - margin
 
 
 func _build_ui() -> void:
@@ -134,7 +161,7 @@ func _build_ui() -> void:
 	toolbar.add_child(fit_button)
 
 	var hint := Label.new()
-	hint.text = "绿色是激活路径，黄色是正在运行的节点"
+	hint.text = "绿色是激活路径，黄色是正在运行的节点；滚轮缩放，拖动空白处平移"
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	toolbar.add_child(hint)
 
@@ -143,6 +170,12 @@ func _build_ui() -> void:
 	_graph.show_grid = true
 	_graph.minimap_enabled = false
 	_graph.right_disconnects = false
+	# 默认就能滚轮缩放、拖动平移；节点只读，不允许拖动连线。
+	_graph.panning_scheme = GraphEdit.SCROLL_ZOOMS
+	_graph.zoom_min = 0.3
+	_graph.zoom_max = 1.6
+	_graph.zoom_step = 1.1
+	_graph.connection_lines_curvature = 0.0
 	_graph.node_selected.connect(_on_graph_node_selected)
 	add_child(_graph)
 
@@ -154,11 +187,28 @@ func _measure_node(row: Dictionary) -> Vector2:
 	if graph_node == null:
 		graph_node = _create_node(row)
 		_nodes[node_id] = graph_node
-	var minimum := graph_node.get_combined_minimum_size()
-	return Vector2(
-		clampf(minimum.x, ArborMindGraphLayout.NODE_WIDTH_MIN, ArborMindGraphLayout.NODE_WIDTH_MAX),
-		maxf(minimum.y, 1.0)
-	)
+	# 不能用控件自己的最小尺寸：刚建出来的节点还没进树，取不到主题字体，
+	# 算出来的宽高是错的，等它进树后又会撑开，布局就会互相压住。
+	return _measure_text(row)
+
+
+## 按文字度量算节点尺寸。[br]
+## 用 [code]ThemeDB[/code] 的兜底字体直接量文字，结果与节点是否已进树无关。
+func _measure_text(row: Dictionary) -> Vector2:
+	var title_size := _text_size(String(row.get("label", "")), TITLE_FONT_SIZE)
+	var detail_size := _text_size(ArborMindGraphLayout.detail_text(row), DETAIL_FONT_SIZE)
+	var width := maxf(title_size.x, detail_size.x) + PANEL_MARGIN * 2.0
+	var height := title_size.y + detail_size.y + PANEL_MARGIN * 2.0 + TEXT_GAP
+	return Vector2(maxf(width, 1.0), maxf(height, 1.0))
+
+
+## 量一段文字在指定字号下的尺寸。
+func _text_size(text: String, font_size: int) -> Vector2:
+	var font := ThemeDB.fallback_font
+	if font == null:
+		return Vector2.ZERO
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	return Vector2(width, font.get_height(font_size))
 
 
 ## 建一个画布节点。
@@ -170,12 +220,12 @@ func _create_node(row: Dictionary) -> GraphNode:
 	graph_node.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 
 	var detail := Label.new()
-	detail.text = String(row.get("detail", ""))
+	detail.text = ArborMindGraphLayout.detail_text(row)
 	detail.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	detail.add_theme_font_size_override("font_size", DETAIL_FONT_SIZE)
 	graph_node.add_child(detail)
 
-	var color := _color_for(String(row.get("state", "idle")))
+	var color := _color_for(ArborMindGraphLayout.state_of(row))
 	# 第一个子节点就是第一行，左右各开一个连接口。
 	graph_node.set_slot(0, true, 0, color, true, 0, color)
 	graph_node.add_theme_stylebox_override("panel", _panel_style(color))
@@ -212,6 +262,9 @@ func _panel_style(color: Color) -> StyleBoxFlat:
 	style.border_color = color
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(4)
+	# GraphNode 用面板样式的内容边距布置标题与子节点，这里必须留出来，
+	# 否则标题会被顶到框外、内容区高度塌成 0。
+	style.set_content_margin_all(PANEL_MARGIN)
 	return style
 
 

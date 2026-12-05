@@ -152,8 +152,8 @@ static func _make_row(node: Dictionary, size: Vector2, position: Vector2) -> Dic
 	return {
 		"id": int(node.get("id", 0)),
 		"label": String(node.get("label", "")),
-		"detail": _detail(node),
-		"state": _state(node),
+		"detail": detail_text(node),
+		"state": state_of(node),
 		"path": String(node.get("path", "")),
 		"position": position,
 		"size": size,
@@ -161,7 +161,7 @@ static func _make_row(node: Dictionary, size: Vector2, position: Vector2) -> Dic
 
 
 ## 生成节点副标题：状态机标激活与初始，行为树标状态码。
-static func _detail(node: Dictionary) -> String:
+static func detail_text(node: Dictionary) -> String:
 	var type_name := String(node.get("type", ""))
 	if node.has("is_initial"):
 		var marks := PackedStringArray()
@@ -180,7 +180,7 @@ static func _detail(node: Dictionary) -> String:
 
 ## 归出节点该用哪种高亮色。[br]
 ## 状态机用 [code]active[/code]，行为树用 [code]running[/code]，其余是 [code]idle[/code]。
-static func _state(node: Dictionary) -> String:
+static func state_of(node: Dictionary) -> String:
 	if bool(node.get("active", false)):
 		return "active"
 	if bool(node.get("running", false)):

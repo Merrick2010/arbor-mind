@@ -204,13 +204,20 @@ func _build_ui() -> void:
 	_structure.set_column_title(1, "状态")
 	_structure.set_column_expand(0, true)
 	_structure.set_column_expand(1, false)
+	_structure.set_column_custom_minimum_width(0, 200)
 	_structure.set_column_custom_minimum_width(1, 90)
+	_structure.custom_minimum_size = Vector2(300, 180)
+	_structure.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_structure.hide_root = true
 	_structure.item_selected.connect(_on_structure_selected)
 	split.add_child(_structure)
 
 	var right := VBoxContainer.new()
+	right.custom_minimum_size = Vector2(320, 0)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	split.add_child(right)
+	# 左栏固定给结构树，右栏留给黑板与操作行。
+	split.split_offset = 320
 
 	_board = Tree.new()
 	_board.columns = 2

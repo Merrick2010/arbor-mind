@@ -116,6 +116,8 @@ func _check_view() -> void:
 		second_right <= third.x,
 		"%.1f > %.1f" % [second_right, third.x]
 	)
+	var detail := view.get_node_detail(2)
+	_check("节点有副标题文字", detail != "", "实际 %s" % detail)
 	view.render({})
 	_check("空数据清空画面", view.get_node_count() == 0, "实际 %d" % view.get_node_count())
 	view.free()
