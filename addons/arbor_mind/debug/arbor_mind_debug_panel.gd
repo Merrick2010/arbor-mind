@@ -49,8 +49,6 @@ var _instance_picker: OptionButton = null
 ## 结构树，显示状态层级或行为树节点。
 var _structure: Tree = null
 
-## 结构页的分隔容器，首次布局后要调一次分隔条位置。
-var _split: HSplitContainer = null
 
 ## 黑板键值表。
 var _board: Tree = null
@@ -133,11 +131,8 @@ func _init() -> void:
 	_build_ui()
 
 
-## 会话已连接却迟迟收不到数据时，提醒用户检查启动方式与场景内容。[br]
-## 顺带在第一次拿到控件尺寸时把结构页的分隔条调到偏左的位置：容器在首次布局时会把分隔条
-## 放回正中，早于布局设置的值会被覆盖。
+## 会话已连接却迟迟收不到数据时，提醒用户检查启动方式与场景内容。
 func _process(delta: float) -> void:
-	_settle_split()
 	if _received_snapshot or _wait_warned:
 		return
 	if session == null or not session.is_active():
@@ -147,14 +142,6 @@ func _process(delta: float) -> void:
 		return
 	_wait_warned = true
 	_status_label.text = "调试会话已连接，但没收到数据：请用 F5 运行并调试，且场景里要有状态机或行为树"
-
-
-## 首次布局完成后把结构页的分隔条挪到偏左。
-func _settle_split() -> void:
-	if _split == null or _split.size.x <= 160.0:
-		return
-	_split.split_offset = clampi(int(_split.size.x * 0.28), 220, 340)
-	_split = null
 
 
 ## 收到快照时刷新面板。
@@ -211,7 +198,6 @@ func _build_ui() -> void:
 	split.name = "结构"
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tabs.add_child(split)
-	_split = split
 
 	_structure = Tree.new()
 	_structure.columns = 2
@@ -219,10 +205,11 @@ func _build_ui() -> void:
 	_structure.set_column_title(1, "状态")
 	_structure.set_column_expand(0, true)
 	_structure.set_column_expand(1, false)
-	_structure.set_column_custom_minimum_width(0, 140)
-	_structure.set_column_custom_minimum_width(1, 80)
-	_structure.custom_minimum_size = Vector2(220, 160)
-	_structure.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_structure.set_column_custom_minimum_width(0, 150)
+	_structure.set_column_custom_minimum_width(1, 110)
+	_structure.custom_minimum_size = Vector2(270, 160)
+	# 不随容器拉伸：左栏按最小宽度固定，多出来的宽度全给右边，避免结构树占满半屏。
+	_structure.size_flags_horizontal = Control.SIZE_FILL
 	_structure.hide_root = true
 	_structure.item_selected.connect(_on_structure_selected)
 	split.add_child(_structure)
