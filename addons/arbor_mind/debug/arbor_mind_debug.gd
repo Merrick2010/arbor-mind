@@ -27,6 +27,9 @@ const HUB_NAME: StringName = &"ArborMindDebugHub"
 ## 转移拒绝记录的上限。
 const MAX_REJECTIONS: int = 50
 
+## 时间线保留的事件条数。
+const MAX_EVENTS: int = 200
+
 
 ## 距下一次推送的累计时间。
 var _accumulator: float = 0.0
@@ -35,8 +38,14 @@ var _accumulator: float = 0.0
 ## 只保留最近 [constant MAX_REJECTIONS] 条，避免长时间运行后无限增长。
 var _rejections: Array[Dictionary] = []
 
-## 已经连过信号的状态机实例 ID，避免重复连接。
+## 已经连过信号的实例 ID，避免重复连接。
 var _watched: Array[int] = []
+
+## 时间线：最近发生过的转移与行为树收尾。
+var _events: Array[Dictionary] = []
+
+## 每个实例上注册的监视表达式，键是实例 ID，值是表达式字符串数组。
+var _watches: Dictionary = {}
 
 
 ## 确保调试中枢存在。[br]
@@ -83,8 +92,10 @@ func push_snapshot() -> void:
 		return
 	_sync_rejections()
 	var snapshot := build_snapshot(get_tree().root)
-	# 拒绝记录只有运行中的中枢知道，单独并进快照。
+	# 拒绝记录、时间线与监视结果只有运行中的中枢知道，单独并进快照。
 	snapshot["rejections"] = _rejections.duplicate(true)
+	snapshot["events"] = _events.duplicate(true)
+	snapshot["watches"] = _evaluate_watches(get_tree().root)
 	EngineDebugger.send_message(String(CAPTURE_NAME) + ":snapshot", [snapshot])
 
 
@@ -104,8 +115,123 @@ func _watch_node(node: Node) -> void:
 		if not _watched.has(id):
 			_watched.append(id)
 			machine.transition_rejected.connect(_on_rejected)
+			machine.state_changed.connect(_on_state_changed)
+	elif node is BehaviorTree:
+		var tree := node as BehaviorTree
+		var id := tree.get_instance_id()
+		if not _watched.has(id):
+			_watched.append(id)
+			tree.tree_finished.connect(_on_tree_finished)
 	for child in node.get_children():
 		_watch_node(child)
+
+
+## 记下一次状态切换。
+func _on_state_changed(from: SMState, to: SMState, reason: StringName) -> void:
+	append_event(_events, {
+		"time": Time.get_ticks_msec(),
+		"kind": "转移",
+		"text": "%s → %s（%s）" % [
+			"无" if from == null else from.get_state_path(),
+			"无" if to == null else to.get_state_path(),
+			String(reason),
+		],
+	}, MAX_EVENTS)
+
+
+## 记下一次行为树收尾。
+func _on_tree_finished(status: int) -> void:
+	append_event(_events, {
+		"time": Time.get_ticks_msec(),
+		"kind": "行为树",
+		"text": "根状态：%s" % _status_text(status),
+	}, MAX_EVENTS)
+
+
+## 追加一条事件，超出上限时丢掉最旧的。
+static func append_event(events: Array[Dictionary], event: Dictionary, limit: int) -> void:
+	events.append(event)
+	while events.size() > limit:
+		events.remove_at(0)
+
+
+## 在一个实例上求值一条监视表达式。[br]
+## 语法错误写进 [code]text[/code]，运行结果写进 [code]type[/code]。
+static func evaluate_watch(node: Node, code: String) -> Dictionary:
+	var expression := Expression.new()
+	if expression.parse(code, _eval_variables()) != OK:
+		return {"ok": false, "code": code, "text": expression.get_error_text(), "type": ""}
+	var result: Variant = expression.execute(_eval_inputs(node), null, false)
+	return {
+		"ok": true,
+		"code": code,
+		"text": var_to_str(result),
+		"type": type_string(typeof(result)),
+	}
+
+
+## 求值所有已注册的监视表达式。
+func _evaluate_watches(root: Node) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for instance_id in _watches:
+		var node := _search_tree(root, int(instance_id))
+		if node == null:
+			continue
+		for code in _watches[instance_id]:
+			var row := evaluate_watch(node, String(code))
+			row["instance_id"] = int(instance_id)
+			rows.append(row)
+	return rows
+
+
+## 监视与取消监视在运行中的中枢里处理，其余指令交给静态执行器。
+func _run_command(command: Dictionary) -> Dictionary:
+	var op := String(command.get("op", ""))
+	if op == "watch":
+		return _command_watch(command)
+	if op == "unwatch":
+		return _command_unwatch(command)
+	return apply_command(get_tree().root, command)
+
+
+## 注册一条监视表达式。
+func _command_watch(command: Dictionary) -> Dictionary:
+	var instance_id := int(command.get("instance_id", 0))
+	var code := String(command.get("code", ""))
+	if code.is_empty():
+		return {"ok": false, "error": "监视表达式不能为空"}
+	if _search_tree(get_tree().root, instance_id) == null:
+		return {"ok": false, "error": "找不到实例：%d" % instance_id}
+	if not _watches.has(instance_id):
+		_watches[instance_id] = []
+	if not (_watches[instance_id] as Array).has(code):
+		(_watches[instance_id] as Array).append(code)
+	return {"ok": true}
+
+
+## 取消一条监视表达式。
+func _command_unwatch(command: Dictionary) -> Dictionary:
+	var instance_id := int(command.get("instance_id", 0))
+	var code := String(command.get("code", ""))
+	if not _watches.has(instance_id):
+		return {"ok": true}
+	var codes: Array = _watches[instance_id]
+	codes.erase(code)
+	if codes.is_empty():
+		_watches.erase(instance_id)
+	return {"ok": true}
+
+
+## 状态码的中文说明。
+static func _status_text(status: int) -> String:
+	match status:
+		0:
+			return "成功"
+		1:
+			return "失败"
+		2:
+			return "运行中"
+	return "未执行"
 
 
 ## 记下一条拒绝记录，超出上限时丢掉最旧的。
@@ -193,7 +319,7 @@ func _on_capture(message: String, data: Array) -> bool:
 	if data.is_empty() or not data[0] is Dictionary:
 		return true
 	var command := data[0] as Dictionary
-	var ack := apply_command(get_tree().root, command)
+	var ack := _run_command(command)
 	# 回执带上指令名，面板据此决定显示在状态栏还是求值结果区。
 	ack["op"] = String(command.get("op", ""))
 	EngineDebugger.send_message(String(CAPTURE_NAME) + ":ack", [ack])

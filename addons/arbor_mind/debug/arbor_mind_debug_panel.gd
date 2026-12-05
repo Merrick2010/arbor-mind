@@ -88,6 +88,21 @@ var _graph_view = null
 ## 问题列表：配置警告与运行时拒绝转移。
 var _problems: Tree = null
 
+## 时间线列表：转移与行为树收尾。
+var _timeline: Tree = null
+
+## 时间线过滤框。
+var _timeline_filter: LineEdit = null
+
+## 监视表达式输入框。
+var _watch_edit: LineEdit = null
+
+## 监视结果列表。
+var _watch_tree: Tree = null
+
+## 时间线的起始时刻，用来把绝对刻度换算成相对秒数。
+var _timeline_origin: int = 0
+
 
 func _init() -> void:
 	name = "ArborMind"
@@ -283,6 +298,34 @@ func _build_ui() -> void:
 	_result_label.text = "可用变量：node、tree、machine、actor、blackboard、state、leaf"
 	right.add_child(_result_label)
 
+	var watch_row := HBoxContainer.new()
+	right.add_child(watch_row)
+
+	_watch_edit = LineEdit.new()
+	_watch_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_watch_edit.placeholder_text = "监视：state_id 或 blackboard.get_value(\"hp\")"
+	_watch_edit.text_submitted.connect(_on_watch_submitted)
+	watch_row.add_child(_watch_edit)
+
+	var watch_button := Button.new()
+	watch_button.text = "监视"
+	watch_button.pressed.connect(_on_watch_pressed)
+	watch_row.add_child(watch_button)
+
+	var unwatch_button := Button.new()
+	unwatch_button.text = "清除"
+	unwatch_button.pressed.connect(_on_unwatch_pressed)
+	watch_row.add_child(unwatch_button)
+
+	_watch_tree = Tree.new()
+	_watch_tree.columns = 2
+	_watch_tree.set_column_title(0, "表达式")
+	_watch_tree.set_column_title(1, "结果")
+	_watch_tree.set_column_expand(0, true)
+	_watch_tree.set_column_expand(1, true)
+	_watch_tree.custom_minimum_size = Vector2(0.0, 88.0)
+	right.add_child(_watch_tree)
+
 	_graph_view = GRAPH_SCRIPT.new()
 	_graph_view.name = "节点图"
 	_graph_view.node_selected.connect(_on_graph_node_selected)
@@ -297,6 +340,32 @@ func _build_ui() -> void:
 	_problems.set_column_expand(1, true)
 	_problems.hide_root = true
 	_tabs.add_child(_problems)
+
+	var timeline_page := VBoxContainer.new()
+	timeline_page.name = "时间线"
+	_tabs.add_child(timeline_page)
+
+	var filter_row := HBoxContainer.new()
+	timeline_page.add_child(filter_row)
+
+	var filter_label := Label.new()
+	filter_label.text = "过滤"
+	filter_row.add_child(filter_label)
+
+	_timeline_filter = LineEdit.new()
+	_timeline_filter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_timeline_filter.placeholder_text = "输入关键字，只看匹配的记录"
+	_timeline_filter.text_changed.connect(_on_timeline_filter_changed)
+	filter_row.add_child(_timeline_filter)
+
+	_timeline = Tree.new()
+	_timeline.columns = 3
+	_timeline.set_column_title(0, "时间")
+	_timeline.set_column_title(1, "类型")
+	_timeline.set_column_title(2, "内容")
+	_timeline.set_column_expand(2, true)
+	_timeline.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	timeline_page.add_child(_timeline)
 
 	_status_label = Label.new()
 	_status_label.text = "等待游戏进程连接…"
@@ -335,6 +404,8 @@ func _render() -> void:
 		_pause_button.text = "暂停"
 		_graph_view.render({})
 		_render_problems()
+		_render_watches()
+		_render_timeline()
 		return
 	var root := _structure.create_item()
 	var tree_data: Dictionary = instance.get("tree", {})
@@ -353,6 +424,8 @@ func _render() -> void:
 	_graph_view.render(tree_data)
 	_refresh_board()
 	_render_problems()
+	_render_watches()
+	_render_timeline()
 
 
 func _render_machine(parent: TreeItem, node: Dictionary) -> void:
@@ -435,6 +508,50 @@ func _render_problems() -> void:
 		])
 
 
+## 渲染监视结果。
+func _render_watches() -> void:
+	_watch_tree.clear()
+	var root := _watch_tree.create_item()
+	for row in _snapshot.get("watches", []):
+		var item := _watch_tree.create_item(root)
+		item.set_text(0, String(row.get("code", "")))
+		if bool(row.get("ok", false)):
+			item.set_text(1, "%s（%s）" % [String(row.get("text", "")), String(row.get("type", ""))])
+		else:
+			item.set_text(1, "错误：%s" % String(row.get("text", "")))
+			item.set_custom_color(0, Color(1.0, 0.55, 0.55))
+			item.set_custom_color(1, Color(1.0, 0.55, 0.55))
+
+
+## 渲染时间线，按过滤框里的关键字筛选。
+func _render_timeline() -> void:
+	_timeline.clear()
+	var root := _timeline.create_item()
+	var keyword := _timeline_filter.text.strip_edges()
+	var events: Array = _snapshot.get("events", [])
+	if not events.is_empty():
+		_timeline_origin = int(events[0].get("time", 0))
+	for event in events:
+		var kind := String(event.get("kind", ""))
+		var content := String(event.get("text", ""))
+		if not keyword.is_empty() and not content.contains(keyword) and not kind.contains(keyword):
+			continue
+		var item := _timeline.create_item(root)
+		item.set_text(0, _format_time(int(event.get("time", 0))))
+		item.set_text(1, kind)
+		item.set_text(2, content)
+	# 最新的记录滚到可见处。
+	if root.get_child_count() > 0:
+		var last := root.get_child(root.get_child_count() - 1)
+		_timeline.scroll_to_item(last)
+
+
+## 把绝对毫秒刻度换算成相对起始时刻的秒数。
+func _format_time(milliseconds: int) -> String:
+	var offset := float(milliseconds - _timeline_origin) / 1000.0
+	return "+%.2fs" % offset
+
+
 func _current_instance() -> Variant:
 	var instances: Array = _snapshot.get("instances", [])
 	if _instance_index < 0 or _instance_index >= instances.size():
@@ -468,6 +585,46 @@ func _on_structure_selected() -> void:
 	# 点中状态节点时顺手填好转移目标，避免手敲路径。
 	if not path.is_empty():
 		_target_edit.text = path
+
+
+func _on_watch_pressed() -> void:
+	_submit_watch()
+
+
+func _on_watch_submitted(_text: String) -> void:
+	_submit_watch()
+
+
+## 把当前表达式挂到选中实例上。
+func _submit_watch() -> void:
+	var instance := _current_instance()
+	if instance == null:
+		_status_label.text = "先选中一个实例再监视"
+		return
+	var code := _watch_edit.text.strip_edges()
+	if code.is_empty():
+		_status_label.text = "监视表达式不能为空"
+		return
+	_send({"op": "watch", "instance_id": int(instance.get("id", 0)), "code": code})
+
+
+## 清掉当前实例上所有监视表达式。
+func _on_unwatch_pressed() -> void:
+	var instance := _current_instance()
+	if instance == null:
+		return
+	for row in _snapshot.get("watches", []):
+		if int(row.get("instance_id", 0)) != int(instance.get("id", 0)):
+			continue
+		_send({
+			"op": "unwatch",
+			"instance_id": int(instance.get("id", 0)),
+			"code": String(row.get("code", "")),
+		})
+
+
+func _on_timeline_filter_changed(_text: String) -> void:
+	_render_timeline()
 
 
 func _on_graph_node_selected(node_id: int) -> void:
