@@ -129,8 +129,8 @@ var _wait_warned: bool = false
 ## 否则用户点了展开或收缩，下一帧就被默认规则覆盖回去。
 var _fold_state: Dictionary = {}
 
-## 用户当前选中的结构行路径，重绘后用来恢复选中。
-var _selected_path: String = ""
+## 用户当前选中的结构行身份键，重绘后用来恢复选中。
+var _selected_key: String = ""
 
 
 func _init() -> void:
@@ -546,9 +546,9 @@ func _capture_fold_state() -> void:
 
 ## 递归收集折叠状态。
 func _collect_fold_state(item: TreeItem) -> void:
-	var path := _item_path(item)
-	if not path.is_empty():
-		_fold_state[path] = item.is_collapsed()
+	var key := _item_key(item)
+	if not key.is_empty():
+		_fold_state[key] = item.is_collapsed()
 	var child := item.get_first_child()
 	while child != null:
 		_collect_fold_state(child)
@@ -565,9 +565,9 @@ func _restore_fold_state() -> void:
 
 ## 递归应用折叠状态。
 func _apply_fold_state(item: TreeItem) -> void:
-	var path := _item_path(item)
-	if not path.is_empty() and _fold_state.has(path):
-		item.set_collapsed(bool(_fold_state[path]))
+	var key := _item_key(item)
+	if not key.is_empty() and _fold_state.has(key):
+		item.set_collapsed(bool(_fold_state[key]))
 	var child := item.get_first_child()
 	while child != null:
 		_apply_fold_state(child)
@@ -579,28 +579,28 @@ func _capture_selection() -> void:
 	var item := _structure.get_selected()
 	if item == null:
 		return
-	_selected_path = _item_path(item)
+	_selected_key = _item_key(item)
 
 
 ## 重绘后把选中还原回去，避免每次刷新都把用户选的行弄丢。
 func _restore_selection() -> void:
-	if _selected_path.is_empty():
+	if _selected_key.is_empty():
 		return
-	var item := _find_structure_item(_structure.get_root(), _selected_path)
+	var item := _find_structure_item(_structure.get_root(), _selected_key)
 	if item == null:
 		return
 	item.select(0)
 
 
-## 按路径在结构树里找一行。
-func _find_structure_item(item: TreeItem, path: String) -> TreeItem:
+## 按身份键在结构树里找一行。
+func _find_structure_item(item: TreeItem, key: String) -> TreeItem:
 	if item == null:
 		return null
-	if _item_path(item) == path:
+	if _item_key(item) == key:
 		return item
 	var child := item.get_first_child()
 	while child != null:
-		var found := _find_structure_item(child, path)
+		var found := _find_structure_item(child, key)
 		if found != null:
 			return found
 		child = child.get_next()
@@ -615,6 +615,20 @@ func _item_path(item: TreeItem) -> String:
 	if not meta is Dictionary:
 		return ""
 	return String((meta as Dictionary).get("path", ""))
+
+
+## 取结构行的身份键。[br]
+## 状态机用路径，行为树节点没有路径，退回实例 ID。
+func _item_key(item: TreeItem) -> String:
+	if item == null:
+		return ""
+	var meta: Variant = item.get_metadata(0)
+	if not meta is Dictionary:
+		return ""
+	var path := String((meta as Dictionary).get("path", ""))
+	if not path.is_empty():
+		return path
+	return "#%d" % int((meta as Dictionary).get("id", 0))
 
 
 ## 关掉五张表格里所有单元格的自动翻译。[br]
@@ -655,6 +669,8 @@ func _render_behavior(parent: TreeItem, node: Dictionary) -> void:
 		item.set_custom_color(0, RUNNING_COLOR)
 		item.set_custom_color(1, RUNNING_COLOR)
 	item.set_collapsed(not bool(node.get("running", false)))
+	# 行为树节点没有节点路径，用实例 ID 当行的身份，折叠状态才记得住。
+	item.set_metadata(0, {"path": "", "id": int(node.get("id", 0))})
 	for child in node.get("children", []):
 		_render_behavior(item, child)
 

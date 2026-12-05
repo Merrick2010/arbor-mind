@@ -176,6 +176,40 @@ func _check_panel() -> void:
 	_assert_true(rebuilt.is_collapsed(), "重绘后保留折叠状态")
 	_assert_true(structure.get_selected() != null, "重绘后保留选中行")
 
+	# 行为树节点没有节点路径，行的身份靠实例 ID，折叠与选中同样要保住。
+	var tree := BehaviorTree.new()
+	tree.name = "Guard"
+	tree.tick_rate = 10.0
+	var sequence := BTSequence.new()
+	sequence.name = "Root"
+	for index in 3:
+		var action := ProbeAction.new()
+		action.name = "Step%d" % index
+		sequence.add_child(action)
+	tree.add_child(sequence)
+	root.add_child(tree)
+	var tree_script: Script = load("res://addons/arbor_mind/debug/arbor_mind_debug_panel.gd")
+	var tree_panel: Node = tree_script.new()
+	root.add_child(tree_panel)
+	var snapshot := ArborMindDebug.build_snapshot(root)
+	var tree_index := -1
+	var instances: Array = snapshot.get("instances", [])
+	for index in instances.size():
+		if String((instances[index] as Dictionary).get("kind", "")) == "tree":
+			tree_index = index
+	_assert_true(tree_index >= 0, "快照里能找到行为树实例")
+	tree_panel.set("_instance_index", tree_index)
+	tree_panel.on_snapshot(snapshot)
+	var tree_structure: Tree = tree_panel.get("_structure")
+	var tree_root := tree_structure.get_root().get_first_child()
+	_assert_true(tree_root != null, "行为树结构树有节点行")
+	tree_root.set_collapsed(false)
+	tree_root.select(0)
+	tree_panel.on_snapshot(snapshot)
+	var tree_rebuilt := tree_structure.get_root().get_first_child()
+	_assert_true(not tree_rebuilt.is_collapsed(), "行为树重绘后保留折叠状态")
+	_assert_true(tree_structure.get_selected() != null, "行为树重绘后保留选中行")
+
 	# 会话切换：开始新会话要清掉上一次的数据，结束时只改状态、不销毁面板。
 	panel.on_session_stopped()
 	_assert_true(label.text.contains("已结束"), "会话结束后状态栏提示已结束")
