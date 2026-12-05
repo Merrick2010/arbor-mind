@@ -124,11 +124,10 @@ var _wait_warned: bool = false
 
 ## 用户手动折叠的结构行路径。[br]
 ## 快照每 100 毫秒重绘一次结构树，不记住这个的话点了展开/收缩会立刻弹回去。
-var _collapsed_paths: Dictionary = {}
-
-## 用户手动展开的结构行路径。[br]
-## 行为树默认把没在运行的节点折起来，用户展开过就按用户的选择来。
-var _expanded_paths: Dictionary = {}
+## 上一次渲染时每一行是折叠还是展开，键是节点路径。[br]
+## 快照每 100 毫秒重绘一次结构树，重建后按这份记录还原，
+## 否则用户点了展开或收缩，下一帧就被默认规则覆盖回去。
+var _fold_state: Dictionary = {}
 
 ## 用户当前选中的结构行路径，重绘后用来恢复选中。
 var _selected_path: String = ""
@@ -243,7 +242,6 @@ func _build_ui() -> void:
 	_structure.size_flags_horizontal = Control.SIZE_FILL
 	_structure.hide_root = true
 	_structure.item_selected.connect(_on_structure_selected)
-	_structure.item_collapsed.connect(_on_structure_collapsed)
 	split.add_child(_structure)
 
 	var right := VBoxContainer.new()
@@ -499,6 +497,7 @@ func _render() -> void:
 	if _structure == null:
 		return
 	_capture_selection()
+	_capture_fold_state()
 	_structure.clear()
 	var instance := _current_instance()
 	if instance == null:
@@ -526,6 +525,7 @@ func _render() -> void:
 		_tick_rate_edit.set_value_no_signal(float(instance.get("tick_rate", 10.0)))
 		_status_label.text = "根状态：%s" % _status_text(int(instance.get("last_status", -1)))
 	_pause_button.text = "继续" if bool(instance.get("paused", false)) else "暂停"
+	_restore_fold_state()
 	_restore_selection()
 	_graph_view.render(tree_data)
 	_refresh_board()
@@ -535,27 +535,43 @@ func _render() -> void:
 	_render_compare()
 
 
-## 结构行该不该折起来。[br]
-## 用户手动点过就听用户的，否则按调用方给的默认值。
-func _is_folded(path: String, default_folded: bool) -> bool:
-	if _expanded_paths.has(path):
-		return false
-	if _collapsed_paths.has(path):
-		return true
-	return default_folded
-
-
-## 记住用户对某一行的折叠操作。
-func _on_structure_collapsed(item: TreeItem) -> void:
-	var path := _item_path(item)
-	if path.is_empty():
+## 重绘前记下每一行当前的折叠状态。[br]
+## 只在编辑器里重绘，读取的是用户眼前看到的真实状态。
+func _capture_fold_state() -> void:
+	var root := _structure.get_root()
+	if root == null:
 		return
-	if item.is_collapsed():
-		_collapsed_paths[path] = true
-		_expanded_paths.erase(path)
-	else:
-		_expanded_paths[path] = true
-		_collapsed_paths.erase(path)
+	_collect_fold_state(root)
+
+
+## 递归收集折叠状态。
+func _collect_fold_state(item: TreeItem) -> void:
+	var path := _item_path(item)
+	if not path.is_empty():
+		_fold_state[path] = item.is_collapsed()
+	var child := item.get_first_child()
+	while child != null:
+		_collect_fold_state(child)
+		child = child.get_next()
+
+
+## 重绘后按记录还原折叠状态，让用户的操作在下一帧依然有效。
+func _restore_fold_state() -> void:
+	var root := _structure.get_root()
+	if root == null:
+		return
+	_apply_fold_state(root)
+
+
+## 递归应用折叠状态。
+func _apply_fold_state(item: TreeItem) -> void:
+	var path := _item_path(item)
+	if not path.is_empty() and _fold_state.has(path):
+		item.set_collapsed(bool(_fold_state[path]))
+	var child := item.get_first_child()
+	while child != null:
+		_apply_fold_state(child)
+		child = child.get_next()
 
 
 ## 重绘前记下当前选中的行。
@@ -621,7 +637,7 @@ func _render_machine(parent: TreeItem, node: Dictionary) -> void:
 	if bool(node.get("active", false)):
 		item.set_custom_color(0, ACTIVE_COLOR)
 		item.set_custom_color(1, ACTIVE_COLOR)
-	item.set_collapsed(_is_folded(String(node.get("path", "")), true))
+	item.set_collapsed(false)
 	item.set_metadata(0, {"path": String(node.get("path", ""))})
 	if not String(node.get("path", "")).is_empty():
 		item.set_tooltip_text(0, String(node.get("path", "")))
@@ -638,7 +654,7 @@ func _render_behavior(parent: TreeItem, node: Dictionary) -> void:
 	if bool(node.get("running", false)):
 		item.set_custom_color(0, RUNNING_COLOR)
 		item.set_custom_color(1, RUNNING_COLOR)
-	item.set_collapsed(_is_folded(String(node.get("path", "")), not bool(node.get("running", false))))
+	item.set_collapsed(not bool(node.get("running", false)))
 	for child in node.get("children", []):
 		_render_behavior(item, child)
 

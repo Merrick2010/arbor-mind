@@ -170,7 +170,6 @@ func _check_panel() -> void:
 	var top := structure.get_root().get_first_child()
 	_assert_true(top != null, "结构树有节点行")
 	top.set_collapsed(true)
-	panel._on_structure_collapsed(top)
 	top.select(0)
 	panel.on_snapshot(ArborMindDebug.build_snapshot(root))
 	var rebuilt := structure.get_root().get_first_child()
