@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_check_pause_step_eval()
 	_check_breakpoints()
 	_check_replay()
+	_check_timeline_follow()
 	_check_debug_channel()
 	print("---- %d passed, %d failed ----" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -275,6 +276,51 @@ func _check_replay() -> void:
 	panel.call("_on_replay_changed", 1.0)
 	instance = panel.call("_replay_instance", snapshot["instances"][0])
 	_assert_equal(String(instance.get("active_path", "")), "/Replay/B", "回放：拖到最右回到实时")
+
+	# 回放状态机时要按帧重算每行的 active 标记，否则结构树颜色不跟着变。
+	var tree: Dictionary = {
+		"id": 1,
+		"path": "/Replay",
+		"active": false,
+		"children": [
+			{"id": 2, "path": "/Replay/A", "active": false, "children": []},
+			{"id": 3, "path": "/Replay/B", "active": false, "children": []},
+		],
+	}
+	panel.call("_apply_frame_active", tree, "/Replay/A")
+	var children: Array = tree.get("children", [])
+	_assert_true(bool(children[0].get("active", false)), "回放：激活行的标记按帧还原")
+	_assert_true(not bool(children[1].get("active", false)), "回放：未激活行的标记被清掉")
+	panel.queue_free()
+
+
+## 时间线必须能增量追加，否则每 100 毫秒重绘一次会把滚动位置拉回顶部。
+func _check_timeline_follow() -> void:
+	var panel: Control = load("res://addons/arbor_mind/debug/arbor_mind_debug_panel.gd").new()
+	root.add_child(panel)
+	var events: Array = []
+	for index in 30:
+		events.append({"time": 1000 + index * 100, "kind": "转移", "text": "事件 %d" % index})
+	var payload := {
+		"version": 1,
+		"instances": [],
+		"problems": [],
+		"rejections": [],
+		"events": events,
+		"watches": {},
+		"breakpoints": [],
+		"last_hit": "",
+		"frames": [],
+	}
+	panel.on_snapshot(payload)
+	var timeline: Tree = panel.get("_timeline")
+	_assert_true(timeline.hide_root, "时间线隐藏根行，折叠操作不会被重绘还原")
+	_assert_equal(timeline.get_root().get_child_count(), 30, "时间线按事件条数建行")
+	events.append({"time": 9999, "kind": "转移", "text": "新事件"})
+	payload["events"] = events
+	panel.on_snapshot(payload)
+	_assert_equal(timeline.get_root().get_child_count(), 31, "新增事件后行数加一")
+	_assert_equal(timeline.get_root().get_child(30).get_text(2), "新事件", "新事件追加在末尾")
 	panel.queue_free()
 
 func _check_breakpoints() -> void:

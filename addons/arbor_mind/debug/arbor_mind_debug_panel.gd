@@ -135,6 +135,9 @@ var _watch_tree: Tree = null
 ## 时间线的起始时刻，用来把绝对刻度换算成相对秒数。
 var _timeline_origin: int = 0
 
+## 已经渲染出来的时间线记录键，用来判断能否增量追加。
+var _timeline_keys: PackedStringArray = PackedStringArray()
+
 ## 是否已经收到过快照。
 var _received_snapshot: bool = false
 
@@ -157,7 +160,7 @@ var _selected_key: String = ""
 
 func _init() -> void:
 	name = "ArborMind"
-	custom_minimum_size = Vector2(0, 260)
+	custom_minimum_size = Vector2(0, 150)
 	# 面板里显示的都是用户数据，统一关掉自动翻译，避免 Idle 之类被本地化。
 	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_build_ui()
@@ -244,7 +247,7 @@ func _build_ui() -> void:
 	toolbar.add_child(picker_label)
 
 	_instance_picker = OptionButton.new()
-	_instance_picker.custom_minimum_size = Vector2(260.0, 0.0)
+	_instance_picker.custom_minimum_size = Vector2(160.0, 0.0)
 	_instance_picker.item_selected.connect(_on_instance_selected)
 	toolbar.add_child(_instance_picker)
 
@@ -277,9 +280,9 @@ func _build_ui() -> void:
 	_structure.set_column_title(1, "状态")
 	_structure.set_column_expand(0, true)
 	_structure.set_column_expand(1, false)
-	_structure.set_column_custom_minimum_width(0, 150)
-	_structure.set_column_custom_minimum_width(1, 110)
-	_structure.custom_minimum_size = Vector2(280, 160)
+	_structure.set_column_custom_minimum_width(0, 110)
+	_structure.set_column_custom_minimum_width(1, 80)
+	_structure.custom_minimum_size = Vector2(140, 88)
 	# 不随容器拉伸：左栏按最小宽度固定，多出来的宽度全给右边，避免结构树占满半屏。
 	_structure.size_flags_horizontal = Control.SIZE_FILL
 	_structure.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -306,7 +309,7 @@ func _build_ui() -> void:
 	_board.set_column_expand(1, true)
 	_board.set_column_expand_ratio(0, 1)
 	_board.set_column_expand_ratio(1, 2)
-	_board.custom_minimum_size = Vector2(0.0, 120.0)
+	_board.custom_minimum_size = Vector2(0.0, 64.0)
 	_board.hide_root = true
 	# 吃掉右栏的富余高度：空白留在表格内部，操作行与监视表就不会被孤零零顶到下面。
 	_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -314,9 +317,17 @@ func _build_ui() -> void:
 	right.add_child(_board)
 
 	# 操作区整体贴在面板底部：黑板吃掉中间的高度，控件固定在下沿。
+	# 外面套一层滚动容器，控件再多也不会把调试栏的最小高度顶起来。
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0.0, 96.0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.size_flags_vertical = Control.SIZE_FILL
+	right.add_child(scroll)
+
 	var controls := VBoxContainer.new()
+	controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	controls.add_theme_constant_override("separation", 6)
-	right.add_child(controls)
+	scroll.add_child(controls)
 
 	var value_row := HBoxContainer.new()
 	controls.add_child(value_row)
@@ -466,7 +477,7 @@ func _build_ui() -> void:
 	_watch_tree.set_column_title(1, "结果")
 	_watch_tree.set_column_expand(0, true)
 	_watch_tree.set_column_expand(1, true)
-	_watch_tree.custom_minimum_size = Vector2(0.0, 64.0)
+	_watch_tree.custom_minimum_size = Vector2(0.0, 44.0)
 	_watch_tree.hide_root = true
 	controls.add_child(_watch_tree)
 
@@ -560,6 +571,7 @@ func _build_ui() -> void:
 	_timeline.set_column_title(2, "内容")
 	_timeline.set_column_expand(2, true)
 	_timeline.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_timeline.hide_root = true
 	timeline_page.add_child(_timeline)
 
 	# 回放：拖到某一帧就按那一帧的激活状态着色，拖到最右回到实时。
@@ -864,27 +876,68 @@ func _render_watches() -> void:
 
 
 ## 渲染时间线，按过滤框里的关键字筛选。
+## 逐条增量追加而不是整体重建，列表的滚动位置才不会每 100 毫秒被拉回顶部。
 func _render_timeline() -> void:
-	_timeline.clear()
-	var root := _timeline.create_item()
 	var keyword := _timeline_filter.text.strip_edges()
 	var events: Array = _snapshot.get("events", [])
 	if not events.is_empty():
 		_timeline_origin = int(events[0].get("time", 0))
+	var wanted: Array[Dictionary] = []
 	for event in events:
 		var kind := String(event.get("kind", ""))
 		var content := String(event.get("text", ""))
 		if not keyword.is_empty() and not content.contains(keyword) and not kind.contains(keyword):
 			continue
-		var item := _timeline.create_item(root)
-		item.set_text(0, _format_time(int(event.get("time", 0))))
-		item.set_text(1, kind)
-		item.set_text(2, content)
-	# 最新的记录滚到可见处。
-	if root.get_child_count() > 0:
-		var last := root.get_child(root.get_child_count() - 1)
-		_timeline.scroll_to_item(last)
+		wanted.append({
+			"key": "%d|%s|%s" % [int(event.get("time", 0)), kind, content],
+			"time": int(event.get("time", 0)),
+			"kind": kind,
+			"text": content,
+		})
+	if _can_append_timeline(wanted):
+		_append_timeline_rows(wanted)
+	else:
+		_rebuild_timeline_rows(wanted)
 
+
+## 判断新记录是不是旧记录的纯追加：前缀一致才增量追加。
+func _can_append_timeline(wanted: Array[Dictionary]) -> bool:
+	if _timeline_keys.is_empty() or wanted.size() < _timeline_keys.size():
+		return false
+	for index in _timeline_keys.size():
+		if String(wanted[index].get("key", "")) != _timeline_keys[index]:
+			return false
+	return true
+
+
+## 只追加新出现的记录，已有行的滚动位置保持不变。
+func _append_timeline_rows(wanted: Array[Dictionary]) -> void:
+	var root := _timeline.get_root()
+	if root == null:
+		_rebuild_timeline_rows(wanted)
+		return
+	for index in range(_timeline_keys.size(), wanted.size()):
+		_add_timeline_row(root, wanted[index])
+		_timeline_keys.append(String(wanted[index].get("key", "")))
+
+
+## 记录整体变化（环形缓冲丢掉旧事件、改了过滤词）时才重建列表。
+func _rebuild_timeline_rows(wanted: Array[Dictionary]) -> void:
+	_timeline.clear()
+	_timeline_keys.clear()
+	var root := _timeline.create_item()
+	for entry in wanted:
+		_add_timeline_row(root, entry)
+		_timeline_keys.append(String(entry.get("key", "")))
+	ArborMindStructure.disable_tree_translation(_timeline)
+
+
+## 建一行时间线记录。
+func _add_timeline_row(root: TreeItem, entry: Dictionary) -> void:
+	var item := _timeline.create_item(root)
+	item.set_text(0, _format_time(int(entry.get("time", 0))))
+	item.set_text(1, String(entry.get("kind", "")))
+	item.set_text(2, String(entry.get("text", "")))
 
 ## 把绝对毫秒刻度换算成相对起始时刻的秒数。
 func _format_time(milliseconds: int) -> String:
@@ -1072,12 +1125,25 @@ func _replay_instance(instance: Variant) -> Variant:
 	var copy: Dictionary = (instance as Dictionary).duplicate(true)
 	var key := str(copy.get("id", 0))
 	if String(copy.get("kind", "")) == "machine":
-		copy["active_path"] = String(frame.get("machines", {}).get(key, ""))
+		var path := String(frame.get("machines", {}).get(key, ""))
+		copy["active_path"] = path
+		_apply_frame_active(copy.get("tree", {}), path)
 		return copy
 	var info: Dictionary = frame.get("trees", {}).get(key, {})
 	copy["last_status"] = int(info.get("status", -1))
 	_apply_frame_running(copy.get("tree", {}), String(info.get("running", "")))
 	return copy
+
+
+## 按回放帧的激活路径重算状态机各行的 active 标记。
+func _apply_frame_active(node: Dictionary, active_path: String) -> void:
+	if node.is_empty():
+		return
+	var path := String(node.get("path", ""))
+	var on_chain: bool = active_path == path or active_path.begins_with(path + "/")
+	node["active"] = not path.is_empty() and on_chain
+	for child in node.get("children", []):
+		_apply_frame_active(child, active_path)
 
 
 ## 把回放帧里的运行标记写回节点字典。

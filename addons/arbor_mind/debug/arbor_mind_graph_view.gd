@@ -198,6 +198,8 @@ func _build_ui() -> void:
 	var hint := Label.new()
 	hint.text = "绿色是激活路径，黄色是正在运行的节点；滚轮缩放（最大 100%），拖动空白处平移"
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# 超长时截断而不是换行：换行会让这一页的最小高度随宽度暴涨。
+	hint.clip_text = true
 	toolbar.add_child(hint)
 
 	_graph = GraphEdit.new()
