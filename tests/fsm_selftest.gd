@@ -28,6 +28,7 @@ func _initialize() -> void:
 	machine.transition_rejected.connect(_on_rejected)
 	_check_flow(machine)
 	_check_guards(machine)
+	_check_history()
 	print("---- %d passed, %d failed ----" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -124,6 +125,49 @@ func _check_guards(machine: StateMachine) -> void:
 	small.flush_transitions()
 	_assert_equal(small.get_active_path(), "/Small/Second", "can_enter 返回 true 时允许转移")
 	small.queue_free()
+
+
+func _check_history() -> void:
+	var machine := _build_machine()
+	machine.start()
+	var locomotion: StateMachine = machine.get_child_state(&"Locomotion") as StateMachine
+	_assert_equal(machine.get_active_path(), "/Player/Locomotion/Idle", "历史：起始进入初始子状态")
+	machine.request_transition(&"/Locomotion/Move")
+	machine.flush_transitions()
+	machine.request_transition(&"/Combat/Attack")
+	machine.flush_transitions()
+	_assert_equal(machine.get_active_path(), "/Player/Combat/Attack", "历史：先切换到另一台子机")
+	machine.request_transition(&"/Locomotion")
+	machine.flush_transitions()
+	_assert_equal(machine.get_active_path(), "/Player/Locomotion/Idle", "历史：默认不记忆，回到初始子状态")
+
+	locomotion.history_mode = StateMachine.HistoryMode.SHALLOW
+	machine.request_transition(&"/Locomotion/Move")
+	machine.flush_transitions()
+	machine.request_transition(&"/Combat/Attack")
+	machine.flush_transitions()
+	machine.request_transition(&"/Locomotion")
+	machine.flush_transitions()
+	_assert_equal(machine.get_active_path(), "/Player/Locomotion/Move", "历史：SHALLOW 恢复上次子状态")
+
+	var deep := _build_machine()
+	deep.start()
+	var deep_locomotion: StateMachine = deep.get_child_state(&"Locomotion") as StateMachine
+	deep_locomotion.history_mode = StateMachine.HistoryMode.DEEP
+	deep.request_transition(&"/Locomotion/Air")
+	deep.flush_transitions()
+	deep.request_transition(&"/Combat/None")
+	deep.flush_transitions()
+	deep.request_transition(&"/Locomotion")
+	deep.flush_transitions()
+	_assert_equal(deep.get_active_path(), "/Player/Locomotion/Air", "历史：DEEP 恢复整条链")
+
+	deep_locomotion.clear_history()
+	deep.request_transition(&"/Combat/None")
+	deep.flush_transitions()
+	deep.request_transition(&"/Locomotion")
+	deep.flush_transitions()
+	_assert_equal(deep.get_active_path(), "/Player/Locomotion/Idle", "历史：清空后回到初始子状态")
 
 
 func _build_machine() -> StateMachine:

@@ -21,6 +21,16 @@ signal state_changed(from: SMState, to: SMState, reason: StringName)
 signal transition_rejected(target: StringName, message: String)
 
 
+## 历史状态模式。[br]
+## NONE 每次进入都回到 is_initial；SHALLOW 记住上次的直接子状态；[br]
+## DEEP 记住上次的整条激活链。
+enum HistoryMode {
+	NONE, ## 不记忆历史，进入时回到初始子状态。
+	SHALLOW, ## 只记住最近一次激活的直接子状态。
+	DEEP, ## 记住最近一次激活的整条链。
+}
+
+
 ## 是否在进入场景树时自动启动。[br]
 ## 只有根状态机需要为 true。
 @export var auto_start: bool = true:
@@ -35,6 +45,10 @@ signal transition_rejected(target: StringName, message: String)
 ## 通常只在根状态机上设置，子状态与子机自动继承。
 @export var blackboard: Blackboard = null
 
+## 历史状态模式，默认不记忆。[br]
+## 记忆只在切换离开本机时生效，重新进入本机时恢复。
+@export var history_mode: HistoryMode = HistoryMode.NONE
+
 
 ## 子状态索引，键为 [code]state_id[/code] 或节点名。
 var _children_by_id: Dictionary[StringName, SMState] = {}
@@ -48,6 +62,12 @@ var _pending: Array[Dictionary] = []
 
 ## 本次 [code]tick[/code] 内已执行的转移次数。
 var _transitions_this_frame: int = 0
+
+## 上次激活的直接子状态，供 SHALLOW / DEEP 恢复。
+var _history: SMState = null
+
+## 上次激活的整条链（不含本机），供 DEEP 恢复。
+var _history_chain: Array[SMState] = []
 
 
 func _ready() -> void:
@@ -212,6 +232,33 @@ func get_initial_child() -> SMState:
 	return first
 
 
+## 进入本机时应该恢复的子状态。[br]
+## 有历史且历史仍然有效时用历史，否则回退到 is_initial。
+func get_restore_child() -> SMState:
+	if history_mode != HistoryMode.NONE and _is_history_valid(_history):
+		return _history
+	return get_initial_child()
+
+
+## 进入本机时应该恢复的整条链（不含本机）。[br]
+## 只有 DEEP 模式、且链上每个节点都还有效时返回非空。
+func get_restore_chain() -> Array[SMState]:
+	var chain: Array[SMState] = []
+	if history_mode != HistoryMode.DEEP:
+		return chain
+	for state in _history_chain:
+		if not _is_history_valid(state):
+			return chain
+		chain.append(state)
+	return chain
+
+
+## 清空本机记住的历史状态。
+func clear_history() -> void:
+	_history = null
+	_history_chain.clear()
+
+
 ## 是否已经收集到子状态。
 func has_children() -> bool:
 	return not _children_by_id.is_empty()
@@ -313,7 +360,13 @@ func _enter_chain(host: StateMachine, node: SMState) -> Array[SMState]:
 	var tail: SMState = node
 	while tail is StateMachine:
 		var machine := tail as StateMachine
-		var inner := machine.get_initial_child()
+		# DEEP 模式优先整条恢复，恢复不了再逐级取历史或初始子状态。
+		var restored := machine.get_restore_chain()
+		if not restored.is_empty():
+			for state in restored:
+				chain.append(state)
+			break
+		var inner := machine.get_restore_child()
 		if inner == null:
 			break
 		chain.append(inner)
@@ -445,6 +498,7 @@ func _switch_to(host: StateMachine, node: SMState, reason: StringName, payload: 
 		if index < old_branch.size():
 			enter_from = old_branch[index]
 		entering.enter(enter_from, payload)
+	_record_history(new_branch)
 	state_changed.emit(previous, new_branch[0], reason)
 
 
@@ -461,3 +515,25 @@ func _absolute_path(path: String) -> String:
 			return path
 		return root_path + path
 	return get_state_path() + "/" + path
+
+
+func _record_history(branch: Array[SMState]) -> void:
+	# 每台机器记住自己直接子状态的那一跳，DEEP 模式再记下整条尾巴。
+	for index in range(0, branch.size() - 1):
+		var holder: SMState = branch[index]
+		if not holder is StateMachine:
+			continue
+		var machine := holder as StateMachine
+		if machine.history_mode == HistoryMode.NONE:
+			continue
+		machine._history = branch[index + 1]
+		if machine.history_mode == HistoryMode.DEEP:
+			machine._history_chain = branch.slice(index + 1)
+
+
+func _is_history_valid(state: SMState) -> bool:
+	if state == null or not is_instance_valid(state):
+		return false
+	if state.get_machine() != self:
+		return false
+	return not _children_by_id.is_empty()
