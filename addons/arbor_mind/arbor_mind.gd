@@ -9,10 +9,10 @@ extends EditorPlugin
 ##
 
 
-## 调试通道脚本。
+## 调试通道插件脚本，随插件启用注册到编辑器。
 const DEBUGGER_SCRIPT := preload("res://addons/arbor_mind/debug/arbor_mind_debugger_plugin.gd")
 
-## 检查器结构视图脚本。
+## 检查器结构视图插件脚本，随插件启用注册到编辑器。
 const INSPECTOR_SCRIPT := preload("res://addons/arbor_mind/editor/arbor_mind_inspector_plugin.gd")
 
 
@@ -41,9 +41,11 @@ func _exit_tree() -> void:
 		_inspector = null
 
 
+## 插件被启用时的回调，目前没有额外工作。
 func _enable_plugin() -> void:
 	pass
 
 
+## 插件被禁用时的回调，目前没有额外工作。
 func _disable_plugin() -> void:
 	pass

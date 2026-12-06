@@ -12,7 +12,7 @@ extends BTDecorator
 ##
 
 
-## 冷却时长（秒）。
+## 子节点成功后要冷却的时长，单位秒。
 @export var cooldown_seconds: float = 1.0
 
 

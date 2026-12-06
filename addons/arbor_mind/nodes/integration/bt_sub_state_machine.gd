@@ -72,12 +72,14 @@ func tick(delta: float) -> BTNode.Status:
 	return BTNode.Status.RUNNING
 
 
+## 取缓存的子状态机，缓存失效时重新查找。
 func _resolve_machine() -> StateMachine:
 	if _machine == null:
 		_machine = _find_machine()
 	return _machine
 
 
+## 取第一个子状态机。
 func _find_machine() -> StateMachine:
 	for child in get_children():
 		if child is StateMachine:
@@ -85,6 +87,7 @@ func _find_machine() -> StateMachine:
 	return null
 
 
+## 判断子状态机的激活链是否落在给定路径之下。
 func _is_in(machine: StateMachine, path: StringName) -> bool:
 	if path == &"":
 		return false

@@ -12,10 +12,10 @@ extends RefCounted
 ##
 
 
-## 节点最小宽度。
+## 节点最小宽度，单位像素。
 const NODE_WIDTH_MIN: float = 120.0
 
-## 节点最大宽度。[br]
+## 节点最大宽度，单位像素；标签过长时按此截断。[br]
 ## 标签过长时不再加宽，避免整张图被一个名字撑开。
 const NODE_WIDTH_MAX: float = 260.0
 
@@ -31,7 +31,7 @@ const SIBLING_GAP: float = 20.0
 ## 每个字符占的估算宽度，用来按标签长度给节点定宽。
 const CHAR_WIDTH: float = 9.0
 
-## 状态码对应的中文说明。
+## 行为树状态码到中文名称的映射。
 const STATUS_NAMES: Dictionary = {
 	-1: "未执行",
 	0: "成功",

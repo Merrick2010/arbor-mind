@@ -18,7 +18,7 @@ extends Node
 signal tree_finished(status: int)
 
 
-## 驱动线程。
+## 枚举：驱动行为树的线程。
 enum ProcessThread {
 	IDLE, ## 跟随空闲帧推进，默认选项。
 	PHYSICS, ## 跟随物理帧推进，适合移动类 AI。
@@ -45,7 +45,7 @@ enum ProcessThread {
 @export var process_thread: ProcessThread = ProcessThread.IDLE
 
 
-## 根节点。
+## 行为树的根节点，由第一个 BTNode 子节点确定。
 var _root: BTNode = null
 
 ## 最近一次执行得到的最终状态码。
@@ -162,7 +162,7 @@ func set_debug_paused(value: bool) -> void:
 	_debug_paused = value
 
 
-## 是否处于调试暂停。
+## 是否处于调试断点造成的暂停。
 func is_debug_paused() -> bool:
 	return _debug_paused
 
@@ -202,6 +202,7 @@ func _ensure_root() -> void:
 		_collect_root()
 
 
+## 取第一个行为树子节点作为根，并完成绑定。
 func _collect_root() -> void:
 	# 取第一个 BTNode 子节点作为根，其余节点由编辑器警告提示。
 	_root = null
@@ -214,6 +215,7 @@ func _collect_root() -> void:
 	_bind_tree(_root)
 
 
+## 递归把树自身的引用写进每个节点。
 func _bind_tree(node: BTNode) -> void:
 	# 编辑器里子节点可能是占位实例，属性写不进去，等运行时再绑定。
 	if Engine.is_editor_hint():
@@ -224,6 +226,7 @@ func _bind_tree(node: BTNode) -> void:
 		_bind_tree(child)
 
 
+## 沿运行索引递归下钻，找到真正在跑的叶子。
 func _find_running(node: BTNode) -> BTNode:
 	if node is BTComposite:
 		var composite := node as BTComposite
@@ -234,6 +237,7 @@ func _find_running(node: BTNode) -> BTNode:
 	return node
 
 
+## 按 [member process_thread] 选择驱动方式。
 func _apply_process_thread() -> void:
 	set_process(process_thread == ProcessThread.IDLE)
 	set_physics_process(process_thread == ProcessThread.PHYSICS)

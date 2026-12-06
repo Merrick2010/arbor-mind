@@ -14,9 +14,9 @@ extends Resource
 ## 键名，支持用 / 分隔层级。
 @export var key: String = ""
 
-## 默认值。[br]
+## 默认值，fill_defaults() 用它补齐缺失的键。[br]
 ## 类型即该键允许的类型，null 表示不限制。
 @export var default_value: Variant = null
 
-## 说明文字，只用于展示。
+## 说明文字，只在检查器里展示，不参与运行。
 @export_multiline var description: String = ""

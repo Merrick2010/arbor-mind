@@ -75,6 +75,7 @@ func refresh() -> void:
 	_refreshing = false
 
 
+## 搭建标题栏、结构表与警告区。
 func _build_ui() -> void:
 	var toolbar := HBoxContainer.new()
 	add_child(toolbar)
@@ -107,6 +108,7 @@ func _build_ui() -> void:
 	add_child(_warning_label)
 
 
+## 把一行结构数据挂到树里，并带上图标与标记。
 func _populate(parent: TreeItem, row: Dictionary) -> TreeItem:
 	var item := _tree.create_item(parent)
 	if bool(row.get("warning", false)):
@@ -122,6 +124,7 @@ func _populate(parent: TreeItem, row: Dictionary) -> TreeItem:
 	return item
 
 
+## 拼出第二列的文字：类型与标记。
 func _detail_text(row: Dictionary) -> String:
 	var detail := String(row.get("detail", ""))
 	var marks: PackedStringArray = row.get("marks", PackedStringArray())
@@ -130,6 +133,7 @@ func _detail_text(row: Dictionary) -> String:
 	return "%s（%s）" % [detail, "、".join(marks)]
 
 
+## 把配置检查结果写到下方的警告区。
 func _show_warnings() -> void:
 	var warnings := ArborMindStructure.check_node(_target)
 	if warnings.is_empty():
@@ -141,6 +145,7 @@ func _show_warnings() -> void:
 	_warning_label.visible = true
 
 
+## 选中行变化时把对应节点发出去。
 func _on_item_selected() -> void:
 	# 重建结构树时 Tree.clear() 也会触发选中回调，这时不能再去切换检查器。
 	if _refreshing:

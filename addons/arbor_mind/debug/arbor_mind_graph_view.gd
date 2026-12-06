@@ -45,7 +45,7 @@ const DETAIL_META := &"detail_label"
 const COLOR_META := &"node_color"
 
 
-## 画布。
+## 承载节点与连线的画布。
 var _graph: GraphEdit = null
 
 ## 实例 ID 到 [code]GraphNode[/code] 的映射。
@@ -111,7 +111,7 @@ func _reflow() -> void:
 	_apply_edges(layout.get("edges", []))
 
 
-## 清空画布。
+## 清空画布上的节点与连线。
 func clear() -> void:
 	if _graph == null:
 		return
@@ -184,6 +184,7 @@ func fit_view() -> void:
 	_graph.scroll_offset = bounds.position * _graph.zoom - margin
 
 
+## 搭建工具栏与节点图画布。
 func _build_ui() -> void:
 	var toolbar := HBoxContainer.new()
 	add_child(toolbar)
@@ -338,6 +339,7 @@ func _apply_edges(edges: Array) -> void:
 		_graph.connect_node(from_node.name, 0, to_node.name, 0)
 
 
+## 生成节点面板样式：细边框、圆角与内容边距。
 func _panel_style(color: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.16, 0.16, 0.18)
@@ -350,6 +352,7 @@ func _panel_style(color: Color) -> StyleBoxFlat:
 	return style
 
 
+## 按节点状态挑边框颜色。
 func _color_for(state: String) -> Color:
 	match state:
 		"active":
@@ -359,6 +362,7 @@ func _color_for(state: String) -> Color:
 	return IDLE_COLOR
 
 
+## 节点图选中节点时把实例 ID 换算成行 ID 发出去。
 func _on_graph_node_selected(node: Node) -> void:
 	var node_name := String(node.name)
 	if not node_name.begins_with(NAME_PREFIX):

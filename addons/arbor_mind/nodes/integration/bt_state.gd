@@ -76,6 +76,7 @@ func tick(delta: float) -> void:
 		request_transition(target)
 
 
+## 取第一个子行为树。
 func _find_tree() -> BehaviorTree:
 	for child in get_children():
 		if child is BehaviorTree:

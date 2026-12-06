@@ -312,7 +312,7 @@ func set_debug_paused(value: bool) -> void:
 	_debug_paused = value
 
 
-## 是否处于调试暂停。
+## 是否处于调试断点造成的暂停。
 func is_debug_paused() -> bool:
 	return _debug_paused
 
@@ -322,7 +322,7 @@ func has_children() -> bool:
 	return not _children_by_id.is_empty()
 
 
-## 返回最顶层的状态机。
+## 返回最顶层的状态机，嵌套时沿父级向上找。
 func get_root_machine() -> StateMachine:
 	var cursor: StateMachine = self
 	while cursor.get_machine() != null:
@@ -364,6 +364,7 @@ func set_blackboard(value: Blackboard) -> void:
 			(state as StateMachine).set_blackboard(value)
 
 
+## 递归收集直接子状态，登记标识、所属机器与黑板。
 func _collect_children() -> void:
 	# 递归收集，让每个子状态都能拿到所属机器与黑板。
 	_children_by_id.clear()
@@ -382,6 +383,8 @@ func _collect_children() -> void:
 			(state as StateMachine)._collect_children()
 
 
+## 按激活链顺序 tick，父状态先于子状态。
+## [param is_logic] 为 true 时走 [method SMState.tick]，否则走 [method SMState.physics_tick]。
 func _tick_chain(delta: float, is_logic: bool) -> void:
 	# 父状态先 tick，便于在子状态之前做导航、转向这类整机级处理。
 	for state in _active_chain(self):
@@ -391,6 +394,7 @@ func _tick_chain(delta: float, is_logic: bool) -> void:
 			state.physics_tick(delta)
 
 
+## 返回从驱动方到叶子的完整激活链。
 func _active_chain(machine: StateMachine) -> Array[SMState]:
 	# 返回 [驱动方, 直接子状态, ... , 叶子] 的完整激活链。
 	var chain: Array[SMState] = [machine]
@@ -399,6 +403,8 @@ func _active_chain(machine: StateMachine) -> Array[SMState]:
 	return chain
 
 
+## 取激活链里不含机器自身的部分。
+## 并行机把各区域的链首尾相接。
 func _chain_from_active(machine: StateMachine) -> Array[SMState]:
 	# 并行机把每个区域的链首尾相接，单链机就是一路向下的那条链。
 	var states: Array[SMState] = []
@@ -416,6 +422,8 @@ func _chain_from_active(machine: StateMachine) -> Array[SMState]:
 	return states
 
 
+## 算出进入 [param node] 时要依次 enter 的状态链。
+## 尾部按历史或初始子状态一路补到叶子。
 func _enter_chain(host: StateMachine, node: SMState) -> Array[SMState]:
 	# 先沿 _machine 向上收齐到 host 的直接子状态，再向下补到初始叶子。
 	var upward: Array[SMState] = []
@@ -444,6 +452,8 @@ func _enter_chain(host: StateMachine, node: SMState) -> Array[SMState]:
 	return chain
 
 
+## 执行本帧排队的转移请求。
+## 超过 [member max_transitions_per_frame] 时丢弃剩余请求并警告。
 func _flush_pending() -> void:
 	# 同帧内 tick 新产生的请求也在这里执行，直到队列为空或达到上限。
 	while not _pending.is_empty():
@@ -456,6 +466,8 @@ func _flush_pending() -> void:
 		_execute(entry["origin"], entry["target"], entry["payload"])
 
 
+## 解析目标写法并执行转移。
+## 支持 [code]"^"[/code]、绝对路径、相对路径与单名冒泡。
 func _execute(origin: StateMachine, target: StringName, payload: Variant) -> void:
 	# 四种写法："^" 交还父机，"/a/b" 绝对路径，"a/b" 相对路径，单名逐级冒泡。
 	if target == &"^":
@@ -493,6 +505,8 @@ func _execute(origin: StateMachine, target: StringName, payload: Variant) -> voi
 	_reject(target, "未找到同名状态")
 
 
+## 处理 [code]"^"[/code]：把控制权交还上一级机器。
+## 并行机只重置发起方所在的区域。
 func _execute_up(origin: StateMachine, target: StringName, payload: Variant) -> void:
 	var parent := origin.get_machine()
 	if parent == null:
@@ -518,6 +532,8 @@ func _execute_up(origin: StateMachine, target: StringName, payload: Variant) -> 
 	_switch_to(parent, initial, target, payload)
 
 
+## 去掉绝对路径开头的根机名。
+## 这样 [method get_state_path] 的结果可以直接粘贴使用。
 func _trim_root(segments: PackedStringArray) -> PackedStringArray:
 	# 允许直接粘贴 get_state_path() 的结果：开头的根机名可留可省。
 	if segments.is_empty():
@@ -527,6 +543,7 @@ func _trim_root(segments: PackedStringArray) -> PackedStringArray:
 	return segments.slice(1)
 
 
+## 沿路径逐级下钻取到目标状态，中间层级必须是状态机。
 func _descend(machine: StateMachine, segments: PackedStringArray) -> SMState:
 	if segments.is_empty():
 		return null
@@ -539,6 +556,8 @@ func _descend(machine: StateMachine, segments: PackedStringArray) -> SMState:
 	return cursor
 
 
+## 以 [param host] 为切换点执行一次转移。
+## 先剪掉新旧路径的公共祖先，再做守卫预检、退出与进入。
 func _switch_to(host: StateMachine, node: SMState, reason: StringName, payload: Variant) -> void:
 	if host.parallel:
 		_switch_region(host, node, reason, payload)
@@ -594,11 +613,13 @@ func _switch_to(host: StateMachine, node: SMState, reason: StringName, payload: 
 	state_changed.emit(previous, new_branch[0], reason)
 
 
+## 上报一次被拒绝的转移。
 func _reject(target: StringName, message: String) -> void:
 	push_warning("StateMachine: 拒绝转移 %s：%s" % [target, message])
 	transition_rejected.emit(target, message)
 
 
+## 把相对路径补成完整的绝对路径，供 [method is_in] 做前缀匹配。
 func _absolute_path(path: String) -> String:
 	# 绝对路径按根机解释，相对路径按本机解释，子机内部可以只写短路径。
 	var root_path := get_root_machine().get_state_path()
@@ -609,6 +630,7 @@ func _absolute_path(path: String) -> String:
 	return get_state_path() + "/" + path
 
 
+## 记录这次进入的分支，供 [enum HistoryMode] 恢复使用。
 func _record_history(branch: Array[SMState]) -> void:
 	# 每台机器记住自己直接子状态的那一跳，DEEP 模式再记下整条尾巴。
 	for index in range(0, branch.size() - 1):
@@ -624,6 +646,7 @@ func _record_history(branch: Array[SMState]) -> void:
 			machine._history_chain = branch.slice(index + 1)
 
 
+## 判断历史状态是否仍然挂在当前机器上。
 func _is_history_valid(state: SMState) -> bool:
 	if state == null or not is_instance_valid(state):
 		return false
@@ -632,6 +655,7 @@ func _is_history_valid(state: SMState) -> bool:
 	return not _children_by_id.is_empty()
 
 
+## 并行启动：按子节点顺序逐个区域建链并进入。
 func _start_parallel() -> void:
 	# 并行机启动时所有直接子状态同时进入，顺序按场景树里的子节点顺序。
 	_regions.clear()
@@ -651,6 +675,7 @@ func _start_parallel() -> void:
 	state_changed.emit(null, _ordered_states()[0], &"start")
 
 
+## 并行退出：反序退出所有区域。
 func _stop_parallel() -> void:
 	# 退出顺序与进入相反，保证区域先于并行机收尾。
 	var roots := _region_roots()
@@ -665,6 +690,7 @@ func _stop_parallel() -> void:
 	_pending.clear()
 
 
+## 按场景树里的子节点顺序返回直接子状态。
 func _ordered_states() -> Array[SMState]:
 	# 按场景树顺序返回直接子状态，tick 与 enter/exit 都用这个顺序。
 	var states: Array[SMState] = []
@@ -674,6 +700,7 @@ func _ordered_states() -> Array[SMState]:
 	return states
 
 
+## 返回并行机里已经激活的区域根状态。
 func _region_roots() -> Array[SMState]:
 	var roots: Array[SMState] = []
 	for state in _ordered_states():
@@ -682,6 +709,7 @@ func _region_roots() -> Array[SMState]:
 	return roots
 
 
+## 从任意状态向上找到它所属的区域根。
 func _region_of(node: SMState) -> SMState:
 	# 沿 _machine 往上找，直到某一层的父机就是本机，那一层就是区域根。
 	var cursor: SMState = node
@@ -693,6 +721,7 @@ func _region_of(node: SMState) -> SMState:
 	return null
 
 
+## 从某个状态一路向下取激活链（含自己）。
 func _chain_from(state: SMState) -> Array[SMState]:
 	# 返回从给定状态一路向下的激活链（含自己）。
 	var chain: Array[SMState] = [state]
@@ -710,6 +739,7 @@ func _chain_from(state: SMState) -> Array[SMState]:
 	return chain
 
 
+## 取某个状态下方的激活叶子；并行机取第一个区域。
 func _leaf_of(state: SMState) -> SMState:
 	var cursor: SMState = state
 	while cursor is StateMachine:
@@ -727,6 +757,7 @@ func _leaf_of(state: SMState) -> SMState:
 	return cursor
 
 
+## 并行机在单个区域内做 LCA 切换，其他区域不受影响。
 func _switch_region(
 	host: StateMachine,
 	node: SMState,
@@ -785,6 +816,7 @@ func _switch_region(
 	state_changed.emit(previous_leaf, new_branch[0], reason)
 
 
+## 并行重新进入某个区域，从该区域的起始状态重来。
 func _restart_region(
 	host: StateMachine,
 	region: SMState,

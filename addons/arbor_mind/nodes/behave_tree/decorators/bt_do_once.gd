@@ -15,7 +15,7 @@ extends BTDecorator
 ## 记住的结果，第一次结束后才有意义。
 var _result: BTNode.Status = BTNode.Status.FAILURE
 
-## 是否已经执行过一次。
+## 是否已经成功执行过一次。
 var _finished: bool = false
 
 

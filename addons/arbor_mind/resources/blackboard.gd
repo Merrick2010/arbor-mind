@@ -16,11 +16,11 @@ extends Resource
 ##
 
 
-## 键的声明表。[br]
+## 键的声明表，用来做类型校验与补默认值。[br]
 ## 声明之后黑板会按 default_value 的类型校验写入，并给编辑器提供提示；留空表示不启用校验。
 @export var entries: Array[BlackboardEntry] = []
 
-## 严格模式。[br]
+## 严格模式：开启后类型不符或未声明的键会被拒绝写入。[br]
 ## 开启时类型不符的写入会被拒绝，关闭时只发警告。
 @export var strict: bool = true
 
@@ -59,7 +59,7 @@ func set_value(path: String, value: Variant) -> bool:
 	return true
 
 
-## 读取一个值。[br]
+## 按路径读取一个值，缺失时返回默认值。[br]
 ## 路径不存在时返回 default_value。
 func get_value(path: String, default_value: Variant = null) -> Variant:
 	# 任意一层不是字典或缺少键，都视为路径不存在。
@@ -84,7 +84,7 @@ func has_value(path: String) -> bool:
 	return true
 
 
-## 删除一个值。[br]
+## 删除一个值，路径不存在时什么也不做。[br]
 ## 路径不存在时静默返回。
 func erase_value(path: String) -> void:
 	var keys := path.split("/", false)

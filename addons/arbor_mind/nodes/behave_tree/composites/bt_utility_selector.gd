@@ -15,7 +15,7 @@ extends BTNode
 ## 重新打分的间隔，单位秒；0 表示每个 tick 都打分。
 @export var score_interval: float = 0.15
 
-## 参与竞争的最低分数。
+## 参与竞争的最低分数，低于它的候选不会被选中。
 @export var min_score: float = 0.05
 
 ## 新候选要高出当前候选多少分才切换。

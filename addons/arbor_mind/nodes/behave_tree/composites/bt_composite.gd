@@ -14,7 +14,7 @@ extends BTNode
 ##
 
 
-## 是否每帧从头重新评估。[br]
+## 是否每帧从头重新评估；关闭时记住上一次的运行位置。[br]
 ## 关闭时保留续跑位置。
 @export var reactive: bool = false
 
@@ -95,6 +95,7 @@ func _completed_status() -> BTNode.Status:
 	return BTNode.Status.FAILURE
 
 
+## 中断被新分支取代的旧节点。
 func _interrupt_stale(children: Array[BTNode], previous: int, keep: int) -> void:
 	# 上一个仍在运行的节点如果已经不在当前位置，说明它被新的分支取代了。
 	if previous < 0 or previous >= children.size() or previous == keep:
@@ -104,6 +105,7 @@ func _interrupt_stale(children: Array[BTNode], previous: int, keep: int) -> void
 
 # 低优先级中止：检查正在运行的子节点前面所有兄弟的观察条件，
 # 只要有一个成立，就中断正在运行的分支并把游标复位。
+## 前面兄弟的观察条件成立时，中断后面正在运行的分支。
 func _apply_lower_priority_abort(children: Array[BTNode], running: int) -> bool:
 	if abort_mode != BTNode.AbortMode.LOWER_PRIORITY and abort_mode != BTNode.AbortMode.BOTH:
 		return false

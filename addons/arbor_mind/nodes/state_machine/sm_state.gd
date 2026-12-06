@@ -119,13 +119,13 @@ func exit(_to: SMState, _reason: StringName) -> void:
 	pass
 
 
-## 逻辑帧。[br]
+## 每逻辑帧调用一次，参数为帧间隔秒数。[br]
 ## 链式 [code]tick[/code] 时父状态先于子状态。
 func tick(_delta: float) -> void:
 	pass
 
 
-## 物理帧。[br]
+## 每物理帧调用一次，参数为帧间隔秒数。[br]
 ## 链式 [code]tick[/code] 时父状态先于子状态。
 func physics_tick(_delta: float) -> void:
 	pass

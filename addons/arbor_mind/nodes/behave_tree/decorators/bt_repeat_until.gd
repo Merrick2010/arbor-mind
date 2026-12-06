@@ -25,7 +25,7 @@ extends BTDecorator
 ## 关闭后改为条件不成立时结束，用于跑到某个标志消失为止。
 @export var until_true: bool = true
 
-## 最多执行次数。[br]
+## 最多执行次数，0 表示不限。[br]
 ## 0 表示不限制，达到次数后返回 SUCCESS。
 @export var max_repeats: int = 0
 

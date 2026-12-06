@@ -10,7 +10,7 @@ extends VBoxContainer
 ##
 
 
-## 状态码对应的中文说明。
+## 行为树状态码到中文名称的映射。
 const STATUS_NAMES: Dictionary = {
 	-1: "未执行",
 	0: "成功",
@@ -50,7 +50,7 @@ var _instance_picker: OptionButton = null
 var _structure: Tree = null
 
 
-## 黑板键值表。
+## 黑板键值表：键与当前值两列。
 var _board: Tree = null
 
 ## 新值输入框：字符串与其它类型。
@@ -59,13 +59,13 @@ var _value_edit: LineEdit = null
 ## 新值数字框：int 与 float。
 var _value_number: SpinBox = null
 
-## 新值勾选框：bool。
+## 新值勾选框，仅在选中 bool 类型的键时可见。
 var _value_bool: CheckBox = null
 
-## 多实例对比表。
+## 多实例对比表：实例、类型、状态、黑板项数与问题数。
 var _compare: Tree = null
 
-## 底部状态栏。
+## 底部状态栏，显示连接状态与指令结果。
 var _status_label: Label = null
 
 ## 状态机专用操作行。
@@ -89,10 +89,10 @@ var _expression_edit: LineEdit = null
 ## 表达式求值结果。
 var _result_label: Label = null
 
-## 三个视图的标签页容器。
+## 结构、节点图、问题、对比、时间线五个标签页的容器。
 var _tabs: TabContainer = null
 
-## 节点图视图。
+## 节点图视图，把整棵树画成节点与连线。
 var _graph_view = null
 
 ## 问题列表：配置警告与运行时拒绝转移。
@@ -141,7 +141,7 @@ var _received_snapshot: bool = false
 ## 已等待的秒数，用于判断要不要提示“收不到数据”。
 var _wait_seconds: float = 0.0
 
-## 是否已经提示过。
+## 是否已经提示过「连上但没数据」。
 var _wait_warned: bool = false
 
 ## 用户手动折叠的结构行路径。[br]
@@ -587,6 +587,7 @@ func _build_ui() -> void:
 	add_child(_status_label)
 
 
+## 用快照里的实例重建下拉框，尽量保留当前选择。
 func _refresh_instances() -> void:
 	var instances: Array = _snapshot.get("instances", [])
 	var previous := _current_instance()
@@ -607,6 +608,7 @@ func _refresh_instances() -> void:
 	_instance_picker.select(_instance_index)
 
 
+## 按当前快照重绘结构页与各标签页。
 func _render() -> void:
 	if _structure == null:
 		return
@@ -746,7 +748,7 @@ func _item_key(item: TreeItem) -> String:
 	return "#%d" % int((meta as Dictionary).get("id", 0))
 
 
-## 关掉五张表格里所有单元格的自动翻译。[br]
+## 关掉六张表格里所有单元格的自动翻译。[br]
 ## 节点名、路径、状态标识都是用户数据，撞上翻译表里的词会被改写。
 func _disable_tree_translation() -> void:
 	ArborMindStructure.disable_tree_translation(_structure)
@@ -757,6 +759,7 @@ func _disable_tree_translation() -> void:
 	ArborMindStructure.disable_tree_translation(_watch_tree)
 
 
+## 往结构树里递归铺开一台状态机。
 func _render_machine(parent: TreeItem, node: Dictionary) -> void:
 	if node.is_empty():
 		return
@@ -774,6 +777,7 @@ func _render_machine(parent: TreeItem, node: Dictionary) -> void:
 		_render_machine(item, child)
 
 
+## 往结构树里递归铺开一棵行为树。
 func _render_behavior(parent: TreeItem, node: Dictionary) -> void:
 	if node.is_empty():
 		return
@@ -790,6 +794,7 @@ func _render_behavior(parent: TreeItem, node: Dictionary) -> void:
 		_render_behavior(item, child)
 
 
+## 生成状态行的标记文字，比如「激活 初始」。
 func _machine_mark(node: Dictionary) -> String:
 	var marks: PackedStringArray = []
 	if bool(node.get("active", false)):
@@ -799,10 +804,12 @@ func _machine_mark(node: Dictionary) -> String:
 	return " ".join(marks)
 
 
+## 把状态码翻成中文。
 func _status_text(status: int) -> String:
 	return String(STATUS_NAMES.get(status, "未知"))
 
 
+## 用当前实例的黑板值重建黑板表。
 func _refresh_board() -> void:
 	_board.clear()
 	var instance := _current_instance()
@@ -917,6 +924,7 @@ func _count_problems(counts: Dictionary, path: String) -> int:
 	return total
 
 
+## 取下拉框当前选中的实例字典，没有实例时返回 null。
 func _current_instance() -> Variant:
 	var instances: Array = _snapshot.get("instances", [])
 	if _instance_index < 0 or _instance_index >= instances.size():
@@ -924,6 +932,7 @@ func _current_instance() -> Variant:
 	return instances[_instance_index]
 
 
+## 把指令发给游戏进程；会话未连接时写状态栏。
 func _send(command: Dictionary) -> void:
 	if session == null or not session.is_active():
 		_status_label.text = "游戏进程未连接"
@@ -931,6 +940,7 @@ func _send(command: Dictionary) -> void:
 	session.send_message("arbor_mind:command", [command])
 
 
+## 切换实例后刷新各页。
 func _on_instance_selected(index: int) -> void:
 	_instance_index = index
 	_board_path = ""
@@ -939,6 +949,7 @@ func _on_instance_selected(index: int) -> void:
 	_render()
 
 
+## 结构页选中一行时把路径填进转移目标框。
 func _on_structure_selected() -> void:
 	var item := _structure.get_selected()
 	if item == null:
@@ -952,24 +963,29 @@ func _on_structure_selected() -> void:
 		_target_edit.text = path
 
 
+## 点「监视」按钮时提交监视表达式。
 func _on_watch_pressed() -> void:
 	_submit_watch()
 
 
+## 点「断点」按钮时添加断点。
 func _on_break_pressed() -> void:
 	_add_breakpoint()
 
 
+## 断点输入框回车时添加断点。
 func _on_break_submitted(_text: String) -> void:
 	_add_breakpoint()
 
 
+## 点「清除」按钮时清空所有断点。
 func _on_clear_break_pressed() -> void:
 	_breakers.clear()
 	_break_label.text = "断点：无"
 	_send({"op": "set_breakpoints", "items": []})
 
 
+## 按当前选择生成一条断点指令并发出。
 func _add_breakpoint() -> void:
 	var target := _break_edit.text.strip_edges()
 	if target.is_empty():
@@ -985,6 +1001,7 @@ func _add_breakpoint() -> void:
 	_send({"op": "set_breakpoints", "items": _breakers.duplicate(true)})
 
 
+## 生成断点行的说明文字。
 func _break_text() -> String:
 	var parts := PackedStringArray()
 	for entry in _breakers:
@@ -993,6 +1010,7 @@ func _break_text() -> String:
 	return "、".join(parts)
 
 
+## 监视输入框回车时提交监视表达式。
 func _on_watch_submitted(_text: String) -> void:
 	_submit_watch()
 
@@ -1025,6 +1043,7 @@ func _on_unwatch_pressed() -> void:
 		})
 
 
+## 拖动回放滑块时切到对应帧，拖到最右端回到实时。
 func _on_replay_changed(value: float) -> void:
 	var frames: Array = _snapshot.get("frames", [])
 	if frames.size() <= 1:
@@ -1042,6 +1061,7 @@ func _on_replay_changed(value: float) -> void:
 	_render()
 
 
+## 按回放帧改写实例字典，返回用于渲染的副本。
 func _replay_instance(instance: Variant) -> Variant:
 	if instance == null or _replay_index < 0:
 		return instance
@@ -1060,6 +1080,7 @@ func _replay_instance(instance: Variant) -> Variant:
 	return copy
 
 
+## 把回放帧里的运行标记写回节点字典。
 func _apply_frame_running(node: Dictionary, running: String) -> void:
 	if node.is_empty():
 		return
@@ -1068,6 +1089,7 @@ func _apply_frame_running(node: Dictionary, running: String) -> void:
 		_apply_frame_running(child, running)
 
 
+## 让滑块的范围与当前帧数保持一致。
 func _sync_replay_slider() -> void:
 	if _replay_slider == null:
 		return
@@ -1078,11 +1100,13 @@ func _sync_replay_slider() -> void:
 		_replay_label.text = "实时" if frames.size() > 1 else "等待帧"
 
 
+## 时间线过滤框变化时重绘时间线。
 func _on_timeline_filter_changed(_text: String) -> void:
 	_render_timeline()
 	ArborMindStructure.disable_tree_translation(_timeline)
 
 
+## 节点图选中节点时把路径填进转移目标框。
 func _on_graph_node_selected(node_id: int) -> void:
 	var instance := _current_instance()
 	if instance == null:
@@ -1107,10 +1131,12 @@ func _find_path(node: Dictionary, node_id: int) -> String:
 	return ""
 
 
+## 点「立即刷新」时向游戏要一次快照。
 func _on_refresh_pressed() -> void:
 	_send({"op": "snapshot"})
 
 
+## 黑板表选中一行时把值填进编辑框。
 func _on_board_selected() -> void:
 	var item := _board.get_selected()
 	if item == null:
@@ -1123,6 +1149,7 @@ func _on_board_selected() -> void:
 	_status_label.text = "已选中 %s（%s）" % [_board_path, _board_type]
 
 
+## 点「写入」时把编辑框的值写回黑板。
 func _on_write_pressed() -> void:
 	var instance := _current_instance()
 	if instance == null or _board_path.is_empty():
@@ -1137,10 +1164,12 @@ func _on_write_pressed() -> void:
 	})
 
 
+## 值输入框回车时写回黑板。
 func _on_value_submitted(_text: String) -> void:
 	_on_write_pressed()
 
 
+## 点「发起转移」时发出转移指令。
 func _on_transition_pressed() -> void:
 	var instance := _current_instance()
 	if instance == null:
@@ -1152,10 +1181,12 @@ func _on_transition_pressed() -> void:
 	})
 
 
+## 目标输入框回车时发起转移。
 func _on_transition_submitted(_text: String) -> void:
 	_on_transition_pressed()
 
 
+## 处理「启动」与「停止」按钮。
 func _on_machine_lifecycle(op: String) -> void:
 	var instance := _current_instance()
 	if instance == null:
@@ -1163,6 +1194,7 @@ func _on_machine_lifecycle(op: String) -> void:
 	_send({"op": op, "machine_id": int(instance.get("id", 0))})
 
 
+## 点「应用频率」时把新频率发给行为树。
 func _on_tick_rate_pressed() -> void:
 	var instance := _current_instance()
 	if instance == null:
@@ -1174,6 +1206,7 @@ func _on_tick_rate_pressed() -> void:
 	})
 
 
+## 处理「中断」与「重启」按钮。
 func _on_tree_op(op: String) -> void:
 	var instance := _current_instance()
 	if instance == null:
@@ -1181,6 +1214,7 @@ func _on_tree_op(op: String) -> void:
 	_send({"op": op, "tree_id": int(instance.get("id", 0))})
 
 
+## 点「暂停 / 继续」时切换冻结状态。
 func _on_pause_pressed() -> void:
 	var instance := _current_instance()
 	if instance == null:
@@ -1192,6 +1226,7 @@ func _on_pause_pressed() -> void:
 	})
 
 
+## 点「单步」时推进一帧。
 func _on_step_pressed() -> void:
 	var instance := _current_instance()
 	if instance == null:
@@ -1199,6 +1234,7 @@ func _on_step_pressed() -> void:
 	_send({"op": "step", "instance_id": int(instance.get("id", 0))})
 
 
+## 点「求值」时把表达式发给游戏。
 func _on_eval_pressed() -> void:
 	var instance := _current_instance()
 	if instance == null:
@@ -1214,6 +1250,7 @@ func _on_eval_pressed() -> void:
 	})
 
 
+## 表达式输入框回车时求值。
 func _on_eval_submitted(_text: String) -> void:
 	_on_eval_pressed()
 
@@ -1248,6 +1285,7 @@ func _read_value_editor() -> String:
 	return _value_edit.text
 
 
+## 推断值对应的类型名，供写入指令使用。
 func _value_type(value: Variant) -> String:
 	match typeof(value):
 		TYPE_INT:
@@ -1261,6 +1299,7 @@ func _value_type(value: Variant) -> String:
 	return "other"
 
 
+## 把值格式化成面板里显示的文字。
 func _format_value(value: Variant) -> String:
 	if value is String or value is StringName:
 		return String(value)

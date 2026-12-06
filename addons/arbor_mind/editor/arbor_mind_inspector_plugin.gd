@@ -26,6 +26,7 @@ func _parse_begin(object: Object) -> void:
 	add_custom_control(view)
 
 
+## 结构视图选中节点时发出跳转请求。
 func _on_node_selected(node: Node) -> void:
 	if node == null:
 		return
@@ -33,6 +34,7 @@ func _on_node_selected(node: Node) -> void:
 	_focus_node.call_deferred(node)
 
 
+## 延迟到事件分发结束再切换检查器，避免重建时释放控件。
 func _focus_node(node: Node) -> void:
 	if not is_instance_valid(node):
 		return

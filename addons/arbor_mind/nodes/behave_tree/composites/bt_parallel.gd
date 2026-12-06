@@ -60,6 +60,7 @@ func restart() -> void:
 		child.restart()
 
 
+## 一条分支失败时中断其余正在运行的分支。
 func _interrupt_others(children: Array[BTNode], failed: BTNode) -> void:
 	# 一个分支失败时，其余并行分支不再有意义，先收尾再向上报告。
 	for child in children:

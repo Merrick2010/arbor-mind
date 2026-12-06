@@ -200,6 +200,7 @@ static func check_guard(state: SMState) -> PackedStringArray:
 	return warnings
 
 
+## 检查条件节点的表达式能否解析。
 static func check_condition(condition: BTCondition) -> PackedStringArray:
 	return check_expression_property(condition)
 
@@ -236,7 +237,7 @@ static func check_bt_sub_state_machine(node: BTSubStateMachine) -> PackedStringA
 	return warnings
 
 
-## 返回状态码的中文名称。[br]
+## 把状态码翻成中文名称。[br]
 ## -1 视为尚未执行。
 static func status_name(status: int) -> String:
 	match status:
@@ -287,6 +288,7 @@ static func disable_tree_translation(tree: Tree) -> void:
 	_disable_item_translation(tree.get_root(), tree.columns)
 
 
+## 递归关闭某一行的自动翻译，避免用户数据被当成界面文案。
 static func _disable_item_translation(item: TreeItem, columns: int) -> void:
 	if item == null:
 		return
@@ -296,6 +298,7 @@ static func _disable_item_translation(item: TreeItem, columns: int) -> void:
 	_disable_item_translation(item.get_next(), columns)
 
 
+## 把一台状态机及其子状态追加成结构行。
 static func _append_machine(
 	rows: Array[Dictionary], machine: StateMachine, depth: int, prefix: String
 ) -> void:
@@ -324,6 +327,7 @@ static func _append_machine(
 		)
 
 
+## 把一棵行为树追加成结构行。
 static func _append_behavior(rows: Array[Dictionary], tree: BehaviorTree, depth: int) -> void:
 	var marks := _behavior_marks(tree)
 	rows.append(_make_row(tree, depth, String(tree.name), KIND_BEHAVIOR, "行为树", marks, ""))
@@ -331,6 +335,7 @@ static func _append_behavior(rows: Array[Dictionary], tree: BehaviorTree, depth:
 		_append_node(rows, child, depth + 1)
 
 
+## 把一个行为树节点及其子树追加成结构行。
 static func _append_node(rows: Array[Dictionary], node: BTNode, depth: int) -> void:
 	var marks := _node_marks(node)
 	rows.append(_make_row(node, depth, String(node.name), KIND_NODE, type_name(node), marks, ""))
@@ -338,6 +343,7 @@ static func _append_node(rows: Array[Dictionary], node: BTNode, depth: int) -> v
 		_append_node(rows, child, depth + 1)
 
 
+## 收集状态行的标记，比如「激活」与「初始」。
 static func _state_marks(state: SMState) -> PackedStringArray:
 	var marks := PackedStringArray()
 	if _flag(state, "is_initial"):
@@ -354,6 +360,7 @@ static func _state_marks(state: SMState) -> PackedStringArray:
 	return marks
 
 
+## 收集行为树根的标记，比如「运行中」。
 static func _behavior_marks(tree: BehaviorTree) -> PackedStringArray:
 	var marks := PackedStringArray()
 	if not _flag(tree, "enabled"):
@@ -363,6 +370,7 @@ static func _behavior_marks(tree: BehaviorTree) -> PackedStringArray:
 	return marks
 
 
+## 收集行为树节点的标记，比如状态码与运行标记。
 static func _node_marks(node: BTNode) -> PackedStringArray:
 	var marks := PackedStringArray()
 	if not Engine.is_editor_hint():
@@ -382,6 +390,7 @@ static func _node_marks(node: BTNode) -> PackedStringArray:
 	return marks
 
 
+## 组装一行结构数据。
 static func _make_row(
 	node: Node,
 	depth: int,
@@ -403,6 +412,7 @@ static func _make_row(
 	}
 
 
+## 取状态机的直接子状态。
 static func _state_children(machine: Node) -> Array[SMState]:
 	var states: Array[SMState] = []
 	for child in machine.get_children():
@@ -411,6 +421,7 @@ static func _state_children(machine: Node) -> Array[SMState]:
 	return states
 
 
+## 取行为树里的直接子行为树节点。
 static func _bt_children(node: Node) -> Array[BTNode]:
 	var nodes: Array[BTNode] = []
 	for child in node.get_children():
@@ -419,6 +430,7 @@ static func _bt_children(node: Node) -> Array[BTNode]:
 	return nodes
 
 
+## 取行为树节点的直接子节点。
 static func _behavior_children(node: Node) -> Array[Node]:
 	var nodes: Array[Node] = []
 	for child in node.get_children():
@@ -427,6 +439,7 @@ static func _behavior_children(node: Node) -> Array[Node]:
 	return nodes
 
 
+## 取状态机的直接子节点。
 static func _machine_children(node: Node) -> Array[Node]:
 	var nodes: Array[Node] = []
 	for child in node.get_children():
@@ -435,6 +448,7 @@ static func _machine_children(node: Node) -> Array[Node]:
 	return nodes
 
 
+## 取状态标识，留空时退回节点名。
 static func _state_id(state: Node) -> StringName:
 	var id := _state_name(state, "state_id")
 	if id != &"":
@@ -442,6 +456,7 @@ static func _state_id(state: Node) -> StringName:
 	return StringName(state.name)
 
 
+## 按属性名读取 StringName 值。
 static func _state_name(node: Node, property: String) -> StringName:
 	var value: Variant = node.get(property)
 	if value == null:
@@ -449,6 +464,7 @@ static func _state_name(node: Node, property: String) -> StringName:
 	return StringName(value)
 
 
+## 按属性名读取 bool 值。
 static func _flag(node: Node, property: String) -> bool:
 	var value: Variant = node.get(property)
 	if value is bool:
@@ -456,6 +472,7 @@ static func _flag(node: Node, property: String) -> bool:
 	return false
 
 
+## 按属性名读取 String 值。
 static func _text(node: Node, property: String) -> String:
 	var value: Variant = node.get(property)
 	if value is String:
@@ -463,6 +480,7 @@ static func _text(node: Node, property: String) -> String:
 	return ""
 
 
+## 按 uid 加载图标并缓存。
 static func _load_icon(uid: String) -> Texture2D:
 	if _icon_cache.has(uid):
 		var cached: Texture2D = _icon_cache[uid]
@@ -476,6 +494,7 @@ static func _load_icon(uid: String) -> Texture2D:
 	return texture
 
 
+## 编译表达式，返回是否解析成功。
 static func _parse_expression(
 		source: String, variables: PackedStringArray = PackedStringArray()
 ) -> bool:

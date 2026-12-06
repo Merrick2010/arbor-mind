@@ -9,12 +9,12 @@ extends EditorDebuggerPlugin
 ##
 
 
-## 面板脚本。[br]
+## 面板脚本，用来实例化唯一的调试面板。[br]
 ## 面板只在编辑器里存在，因此不注册为全局类。
 const PANEL_SCRIPT := preload("res://addons/arbor_mind/debug/arbor_mind_debug_panel.gd")
 
 
-## 唯一的调试面板。[br]
+## 唯一的调试面板，跨会话复用，避免标签页重复或消失。[br]
 ## 面板跨会话复用：摘标签页或释放面板会让调试器的标签栏失去这一项，
 ## 表现为结束一次游戏后 ArborMind 标签页永久消失。
 var _panel: Variant = null
@@ -23,6 +23,7 @@ var _panel: Variant = null
 var _session_id: int = -1
 
 
+## 新调试会话建立时，把面板挂到该会话的标签页上。
 func _setup_session(session_id: int) -> void:
 	var session := get_session(session_id)
 	if session == null:
@@ -42,11 +43,13 @@ func _setup_session(session_id: int) -> void:
 	_panel.on_session_started()
 
 
+## 只接收本插件的捕获通道，其他通道交给别的插件。
 func _has_capture(capture: String) -> bool:
 	# 引擎传进来的是冒号前的名字（arbor_mind），不是完整消息名。
 	return ArborMindDebug.handles_capture(capture)
 
 
+## 分发游戏进程发来的消息，转给面板处理。
 func _capture(message: String, data: Array, session_id: int) -> bool:
 	# 只把当前绑定会话的数据交给面板，上一次运行的迟到消息直接丢掉。
 	if session_id != _session_id:
@@ -63,6 +66,7 @@ func _capture(message: String, data: Array, session_id: int) -> bool:
 	return true
 
 
+## 会话结束时让面板回到等待状态，标签页保留。
 func _on_session_stopped(session_id: int) -> void:
 	if session_id != _session_id:
 		return

@@ -21,7 +21,7 @@ enum Status {
 }
 
 
-## 条件中止模式。[br]
+## 枚举：条件中止模式。[br]
 ## NONE 关闭；SELF 自身观察条件失效时中止自己；[br]
 ## LOWER_PRIORITY 前序兄弟的观察条件成立时中止后面正在运行的分支；BOTH 两者都开。
 enum AbortMode {
@@ -32,7 +32,7 @@ enum AbortMode {
 }
 
 
-## 条件中止模式。[br]
+## 本节点的条件中止方式。[br]
 ## 由组合节点、装饰节点或叶子节点自己声明。
 @export var abort_mode: AbortMode = AbortMode.NONE
 
@@ -189,7 +189,7 @@ func observer_passes() -> bool:
 	return condition.evaluate()
 
 
-## 中断本节点。[br]
+## 中断本节点，由组合节点或调试命令调用。[br]
 ## 组合与装饰节点需要继续向下传播。
 func interrupt() -> void:
 	pass
@@ -210,6 +210,7 @@ func _on_renamed() -> void:
 	ArborMindStructure.refresh_warnings(self)
 
 
+## 先找直接子节点里的条件，再递归更深层。
 func _find_condition(node: Node) -> BTCondition:
 	# 先找直接子节点，保证靠近自己的条件优先；找不到再往下递归。
 	for child in node.get_children():

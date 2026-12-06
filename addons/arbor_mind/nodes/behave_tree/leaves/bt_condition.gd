@@ -64,6 +64,7 @@ func check() -> bool:
 	return true
 
 
+## 编译表达式，失败时返回 null。
 func _parse(source: String) -> Expression:
 	var compiled := Expression.new()
 	if compiled.parse(source, PackedStringArray(["actor", "blackboard"])) != OK:

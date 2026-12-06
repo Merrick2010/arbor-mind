@@ -10,11 +10,11 @@ extends Node
 ##
 
 
-## 消息前缀。[br]
+## 调试消息前缀，游戏侧注册捕获与编辑器侧匹配都用它。[br]
 ## 编辑器侧据此捕获快照、指令与回执。
 const CAPTURE_NAME: StringName = &"arbor_mind"
 
-## 快照协议版本。[br]
+## 快照协议版本，编辑器与本值不一致时会提示重启游戏。[br]
 ## 面板与服务端必须一致。
 const PROTOCOL_VERSION: int = 1
 
@@ -24,13 +24,13 @@ const SNAPSHOT_INTERVAL: float = 0.1
 ## 中枢节点名，用来避免重复创建。
 const HUB_NAME: StringName = &"ArborMindDebugHub"
 
-## 转移拒绝记录的上限。
+## 转移拒绝记录保留的条数，超出后丢弃最旧的。
 const MAX_REJECTIONS: int = 50
 
-## 时间线保留的事件条数。
+## 时间线保留的事件条数，超出后从头部丢弃。
 const MAX_EVENTS: int = 200
 
-## 时间线回放保留的帧数。
+## 时间线回放保留的帧数，超出后从头部丢弃。
 const MAX_FRAMES: int = 64
 
 
@@ -140,7 +140,7 @@ static func set_breakpoints(items: Array) -> void:
 		_breakpoints.append({"kind": kind, "target": target})
 
 
-## 清空全部断点。
+## 清空全部断点，之后的 tick 不再命中。
 static func clear_breakpoints() -> void:
 	_breakpoints.clear()
 
@@ -283,7 +283,7 @@ func _run_command(command: Dictionary) -> Dictionary:
 	return apply_command(get_tree().root, command)
 
 
-## 注册一条监视表达式。
+## 把一个实例的监视表达式加入列表，重复的会被忽略。
 func _command_watch(command: Dictionary) -> Dictionary:
 	var instance_id := int(command.get("instance_id", 0))
 	var code := String(command.get("code", ""))
@@ -298,7 +298,7 @@ func _command_watch(command: Dictionary) -> Dictionary:
 	return {"ok": true}
 
 
-## 取消一条监视表达式。
+## 从监视列表里移除一条表达式。
 func _command_unwatch(command: Dictionary) -> Dictionary:
 	var instance_id := int(command.get("instance_id", 0))
 	var code := String(command.get("code", ""))
@@ -311,7 +311,7 @@ func _command_unwatch(command: Dictionary) -> Dictionary:
 	return {"ok": true}
 
 
-## 状态码的中文说明。
+## 行为树状态码到中文名称的映射。
 static func _status_text(status: int) -> String:
 	match status:
 		0:
@@ -423,6 +423,7 @@ static func is_command_message(message: String) -> bool:
 	return message == "command" or message == String(CAPTURE_NAME) + ":command"
 
 
+## 接收编辑器发来的指令，执行后回执并补推一次快照。
 func _on_capture(message: String, data: Array) -> bool:
 	if not is_command_message(message):
 		return false
@@ -438,6 +439,7 @@ func _on_capture(message: String, data: Array) -> bool:
 	return true
 
 
+## 递归收集状态机与行为树，嵌套状态机只上报最外层。
 static func _collect_instances(node: Node, out: Array[Dictionary]) -> void:
 	for child in node.get_children():
 		if child is StateMachine:
@@ -449,6 +451,7 @@ static func _collect_instances(node: Node, out: Array[Dictionary]) -> void:
 		_collect_instances(child, out)
 
 
+## 把一台状态机打包成面板用的字典。
 static func _snapshot_machine(machine: StateMachine) -> Dictionary:
 	var board := machine.get_blackboard()
 	return {
@@ -464,6 +467,7 @@ static func _snapshot_machine(machine: StateMachine) -> Dictionary:
 	}
 
 
+## 把状态机及其子状态树打包成节点字典。
 static func _machine_node(machine: StateMachine, _active: SMState) -> Dictionary:
 	var children: Array[Dictionary] = []
 	var actives := machine.get_active_states()
@@ -481,6 +485,7 @@ static func _machine_node(machine: StateMachine, _active: SMState) -> Dictionary
 	}
 
 
+## 把单个状态打包成节点字典，子机继续递归。
 static func _state_node(state: SMState, active: bool) -> Dictionary:
 	var children: Array[Dictionary] = []
 	if state is StateMachine:
@@ -500,6 +505,7 @@ static func _state_node(state: SMState, active: bool) -> Dictionary:
 	}
 
 
+## 把一棵行为树打包成面板用的字典。
 static func _snapshot_tree(tree: BehaviorTree) -> Dictionary:
 	var board := tree.get_blackboard()
 	# 用脚本搭出来、还没进场景树的实例也能上报，这时退回节点名。
@@ -521,6 +527,7 @@ static func _snapshot_tree(tree: BehaviorTree) -> Dictionary:
 	}
 
 
+## 把行为树节点打包成带状态码与运行标记的字典。
 static func _bt_node(node: BTNode, running: BTNode) -> Dictionary:
 	if node == null:
 		return {}
@@ -538,6 +545,7 @@ static func _bt_node(node: BTNode, running: BTNode) -> Dictionary:
 	}
 
 
+## 取脚本的全局类名，取不到时退回原生类型名。
 static func _type_name(node: Node) -> String:
 	var script := node.get_script()
 	if script is Script:
@@ -547,6 +555,7 @@ static func _type_name(node: Node) -> String:
 	return node.get_class()
 
 
+## 把嵌套字典摊平成 [code]a/b[/code] 形式的键。
 static func _flatten_values(source: Dictionary, prefix: String, out: Dictionary) -> void:
 	for key in source:
 		var path := String(key) if prefix.is_empty() else prefix + "/" + String(key)
@@ -557,6 +566,7 @@ static func _flatten_values(source: Dictionary, prefix: String, out: Dictionary)
 			out[path] = value
 
 
+## 按实例 ID 在场景树里查找节点。
 static func _search_tree(node: Node, id: int) -> Node:
 	for child in node.get_children():
 		if child.get_instance_id() == id:
@@ -567,6 +577,7 @@ static func _search_tree(node: Node, id: int) -> Node:
 	return null
 
 
+## 按黑板实例 ID 找回对应的黑板。
 static func _find_blackboard(root: Node, id: int) -> Blackboard:
 	if id == 0:
 		return null
@@ -583,6 +594,7 @@ static func _find_blackboard(root: Node, id: int) -> Blackboard:
 	return null
 
 
+## 执行 [code]set_value[/code] 指令，返回是否写入成功。
 static func _command_set_value(root: Node, command: Dictionary) -> Dictionary:
 	var board := _find_blackboard(root, int(command.get("board_id", 0)))
 	if board == null:
@@ -598,6 +610,7 @@ static func _command_set_value(root: Node, command: Dictionary) -> Dictionary:
 	return {"ok": true, "value": value}
 
 
+## 执行 [code]transition[/code] 指令，发起转移并立即结算队列。
 static func _command_transition(root: Node, command: Dictionary) -> Dictionary:
 	var target := StringName(String(command.get("target", "")))
 	if target == &"":
@@ -612,6 +625,7 @@ static func _command_transition(root: Node, command: Dictionary) -> Dictionary:
 	return {"ok": true}
 
 
+## 执行 [code]start_machine[/code] 与 [code]stop_machine[/code] 指令。
 static func _command_machine_lifecycle(root: Node, command: Dictionary, op: String) -> Dictionary:
 	var node := _search_tree(root, int(command.get("machine_id", 0)))
 	if not node is StateMachine:
@@ -624,6 +638,7 @@ static func _command_machine_lifecycle(root: Node, command: Dictionary, op: Stri
 	return {"ok": true}
 
 
+## 执行频率、启用、中断与重启这四类行为树指令。
 static func _command_tree(root: Node, command: Dictionary, op: String) -> Dictionary:
 	var node := _search_tree(root, int(command.get("tree_id", 0)))
 	if not node is BehaviorTree:
@@ -641,6 +656,7 @@ static func _command_tree(root: Node, command: Dictionary, op: String) -> Dictio
 	return {"ok": true}
 
 
+## 执行 [code]set_paused[/code] 指令，只冻结状态机或行为树。
 static func _command_set_paused(root: Node, command: Dictionary) -> Dictionary:
 	var node := _search_tree(root, int(command.get("instance_id", 0)))
 	if node == null:
@@ -656,6 +672,7 @@ static func _command_set_paused(root: Node, command: Dictionary) -> Dictionary:
 	return {"ok": false, "error": "只有状态机与行为树支持暂停"}
 
 
+## 执行 [code]step[/code] 指令，绕过暂停推进一帧。
 static func _command_step(root: Node, command: Dictionary) -> Dictionary:
 	var node := _search_tree(root, int(command.get("instance_id", 0)))
 	if node == null:
@@ -677,6 +694,7 @@ static func _command_step(root: Node, command: Dictionary) -> Dictionary:
 	return {"ok": false, "error": "只有状态机与行为树支持单步"}
 
 
+## 执行 [code]eval[/code] 指令，在实例上下文里求值表达式。
 static func _command_eval(root: Node, command: Dictionary) -> Dictionary:
 	var node := _search_tree(root, int(command.get("instance_id", 0)))
 	if node == null:
@@ -697,6 +715,7 @@ static func _command_eval(root: Node, command: Dictionary) -> Dictionary:
 	}
 
 
+## 求值表达式里可用的变量名。
 static func _eval_variables() -> PackedStringArray:
 	return PackedStringArray([
 		"node",
@@ -709,6 +728,7 @@ static func _eval_variables() -> PackedStringArray:
 	])
 
 
+## 按变量名顺序准备求值所需的实参。
 static func _eval_inputs(node: Node) -> Array:
 	var tree: BehaviorTree = node as BehaviorTree
 	var machine: StateMachine = node as StateMachine
@@ -723,6 +743,7 @@ static func _eval_inputs(node: Node) -> Array:
 	return [node, tree, machine, actor, blackboard, state, leaf]
 
 
+## 把面板传来的文本按类型名转成 Variant。
 static func _convert_value(text: String, type: String) -> Variant:
 	match type:
 		"int":
@@ -737,6 +758,7 @@ static func _convert_value(text: String, type: String) -> Variant:
 	return text
 
 
+## 断点命中：记录命中信息并冻结对应实例。
 static func _hit(node: Node, description: String) -> void:
 	# 暂停不依赖中枢：中枢可能还没挂上（例如自检环境），这里直接冻结。
 	_pause_node(node)
@@ -746,6 +768,7 @@ static func _hit(node: Node, description: String) -> void:
 	_current.push_snapshot()
 
 
+## 冻结单个状态机或行为树，游戏主循环不受影响。
 static func _pause_node(node: Node) -> void:
 	# 只冻结状态机与行为树本身，游戏主循环照常运行。
 	var cursor: Node = node
@@ -759,6 +782,7 @@ static func _pause_node(node: Node) -> void:
 		cursor = cursor.get_parent()
 
 
+## 判断断点模式是否匹配某个路径，支持 [code]*[/code] 通配。
 static func _matches(pattern: String, path: String) -> bool:
 	if pattern.is_empty():
 		return false
@@ -772,6 +796,7 @@ static func _matches(pattern: String, path: String) -> bool:
 	return false
 
 
+## 记录一帧紧凑快照，供时间线回放使用。
 func _record_frame(snapshot: Dictionary) -> void:
 	# 只留回放要用的最小信息：激活路径、运行节点与根状态。
 	var frame := {"time": Time.get_ticks_msec(), "machines": {}, "trees": {}}
@@ -791,6 +816,7 @@ func _record_frame(snapshot: Dictionary) -> void:
 	_frames.append(frame)
 
 
+## 在一棵行为树里找当前运行节点的路径。
 static func _running_path(node: Dictionary) -> String:
 	if node.is_empty():
 		return ""
