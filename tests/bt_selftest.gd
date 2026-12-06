@@ -30,6 +30,10 @@ func _initialize() -> void:
 	_test_bt_state()
 	_test_running_node()
 	_test_sub_state_machine()
+	_test_repeat_until()
+	_test_while()
+	_test_timeout()
+	_test_do_once()
 	print("通过 %d 项，失败 %d 项" % [_passed, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -249,6 +253,95 @@ func _test_sub_state_machine() -> void:
 	_expect("到达完成路径返回成功", tree.get_last_status() == BTNode.Status.SUCCESS)
 
 
+func _test_repeat_until() -> void:
+	var tree := _new_tree()
+	var repeat := BTRepeatUntil.new()
+	repeat.expression = 'blackboard.get_value("done", false)'
+	var action := ProbeSetAction.new()
+	action.key = "done"
+	action.value = true
+	repeat.add_child(action)
+	tree.add_child(repeat)
+	_attach(tree)
+	_tick(tree)
+	_expect("重复直到：条件成立即结束", tree.get_last_status() == BTNode.Status.SUCCESS)
+	_expect("重复直到：子节点只跑一次", action.runs == 1)
+
+	var limited := _new_tree()
+	var capped := BTRepeatUntil.new()
+	capped.max_repeats = 3
+	var always := ProbeAction.new()
+	capped.add_child(always)
+	limited.add_child(capped)
+	_attach(limited)
+	_tick(limited)
+	_expect("重复直到：未到次数返回运行中", limited.get_last_status() == BTNode.Status.RUNNING)
+	_tick(limited, 2)
+	_expect("重复直到：到次数后成功", limited.get_last_status() == BTNode.Status.SUCCESS)
+	_expect("重复直到：执行次数吻合", always.runs == 3)
+
+
+func _test_while() -> void:
+	var tree := _new_tree()
+	tree.get_blackboard().set_value("keep", false)
+	var loop := BTWhile.new()
+	loop.expression = 'blackboard.get_value("keep", false)'
+	var body := ProbeAction.new()
+	loop.add_child(body)
+	tree.add_child(loop)
+	_attach(tree)
+	_tick(tree)
+	_expect("条件循环：条件不成立返回失败", tree.get_last_status() == BTNode.Status.FAILURE)
+	_expect("条件循环：条件不成立不驱动子节点", body.runs == 0)
+
+	tree.get_blackboard().set_value("keep", true)
+	_tick(tree, 2)
+	_expect("条件循环：条件成立一直运行中", tree.get_last_status() == BTNode.Status.RUNNING)
+	_expect("条件循环：子节点每帧都被驱动", body.runs == 2)
+
+
+func _test_timeout() -> void:
+	var tree := _new_tree()
+	var timeout := BTTimeout.new()
+	timeout.timeout_seconds = 0.15
+	var slow := ProbeAction.new()
+	slow.finish_after = 100
+	timeout.add_child(slow)
+	tree.add_child(timeout)
+	_attach(tree)
+	_tick(tree, 2)
+	_expect("超时器：超时返回失败", tree.get_last_status() == BTNode.Status.FAILURE)
+	_expect("超时器：超时时中断子节点", slow.interrupts == 1)
+
+	var lucky := _new_tree()
+	var tolerant := BTTimeout.new()
+	tolerant.timeout_seconds = 0.05
+	tolerant.succeed_on_timeout = true
+	var stuck := ProbeAction.new()
+	stuck.finish_after = 100
+	tolerant.add_child(stuck)
+	lucky.add_child(tolerant)
+	_attach(lucky)
+	_tick(lucky)
+	_expect("超时器：可配置超时成功", lucky.get_last_status() == BTNode.Status.SUCCESS)
+
+
+func _test_do_once() -> void:
+	var tree := _new_tree()
+	var once := BTDoOnce.new()
+	var action := ProbeAction.new()
+	once.add_child(action)
+	tree.add_child(once)
+	_attach(tree)
+	_tick(tree)
+	_tick(tree)
+	_expect("只做一次：重复 tick 仍成功", tree.get_last_status() == BTNode.Status.SUCCESS)
+	_expect("只做一次：子节点只执行一次", action.runs == 1)
+	once.restart()
+	_tick(tree)
+	_expect("只做一次：重启后可再执行", action.runs == 2)
+
+
 func _new_tree() -> BehaviorTree:
 	var tree := BehaviorTree.new()
 	tree.tick_rate = 0.0
@@ -284,12 +377,19 @@ class ProbeAction extends BTAction:
 	## 被驱动的次数。
 	var runs: int = 0
 
+	## 被中断的次数。
+	var interrupts: int = 0
+
 
 	func tick(_delta: float) -> BTNode.Status:
 		runs += 1
 		if finish_after > 0 and runs < finish_after:
 			return BTNode.Status.RUNNING
 		return result
+
+
+	func interrupt() -> void:
+		interrupts += 1
 
 
 class ProbeCondition extends BTCondition:
@@ -303,6 +403,25 @@ class ProbeCondition extends BTCondition:
 	func check() -> bool:
 		evaluations += 1
 		return value
+
+
+class ProbeSetAction extends BTAction:
+	## 要写的黑板键。
+	var key: String = ""
+
+	## 要写入的值。
+	var value: Variant = true
+
+	## 被驱动的次数。
+	var runs: int = 0
+
+
+	func tick(_delta: float) -> BTNode.Status:
+		runs += 1
+		var board := get_blackboard()
+		if board != null and not key.is_empty():
+			board.set_value(key, value)
+		return BTNode.Status.SUCCESS
 
 
 ## 自检用的空状态，只用来搭出一台最小的状态机。

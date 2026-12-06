@@ -169,8 +169,14 @@ static func check_decorator(decorator: BTDecorator) -> PackedStringArray:
 
 ## 检查条件表达式是否可解析。
 static func check_condition(condition: BTCondition) -> PackedStringArray:
+	return check_expression_property(condition)
+
+
+## 检查任意节点上名为 expression 的属性能否解析。[br]
+## 条件叶子与带表达式的装饰器共用这段判断。
+static func check_expression_property(node: Node) -> PackedStringArray:
 	var warnings := PackedStringArray()
-	var source := _text(condition, "expression").strip_edges()
+	var source := _text(node, "expression").strip_edges()
 	if source.is_empty():
 		return warnings
 	if not _parse_expression(source):

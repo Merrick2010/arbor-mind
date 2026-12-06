@@ -45,3 +45,16 @@ beehave 没有状态机语义的图标，以下 4 个按同一套配色与圆角
 | `bt_sub_state_machine.svg` | `BTSubStateMachine` | 紫色圆角方块 + 白色“两状态相连”图形 |
 
 配色沿用 beehave：紫 `#c689ff`（容器 / 树）、青 `#46c0e1`（状态 / 单个节点）。
+
+## 本项目手绘
+
+| 文件 | 用途 |
+| --- | --- |
+| `state_machine.svg` | 状态机容器 |
+| `sm_state.svg` | 状态节点 |
+| `bt_state.svg` | 用行为树驱动的状态 |
+| `bt_sub_state_machine.svg` | 行为树里调用子状态机 |
+| `bt_repeat_until.svg` | 重复直到 |
+| `bt_while.svg` | 条件循环 |
+| `bt_timeout.svg` | 超时器 |
+| `bt_do_once.svg` | 只做一次 |

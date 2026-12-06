@@ -71,6 +71,27 @@ func get_blackboard() -> Blackboard:
 	return _tree.get_blackboard()
 
 
+## 编译一段条件表达式，变量表固定为 actor 与 blackboard。[br]
+## 语法错误时返回 null，调用方按条件不成立处理。
+static func compile_expression(source: String) -> Expression:
+	var trimmed := source.strip_edges()
+	if trimmed.is_empty():
+		return null
+	var compiled := Expression.new()
+	var variables := PackedStringArray(["actor", "blackboard"])
+	if compiled.parse(trimmed, variables) != OK:
+		return null
+	return compiled
+
+
+## 用本节点所在树的 actor 与黑板求值。[br]
+## 表达式未编译时返回 null。
+func evaluate_expression(compiled: Expression) -> Variant:
+	if compiled == null:
+		return null
+	return compiled.execute([get_actor(), get_blackboard()])
+
+
 ## 返回直接的 BTNode 子节点列表，非行为树节点会被忽略。
 func get_child_nodes() -> Array[BTNode]:
 	var nodes: Array[BTNode] = []
