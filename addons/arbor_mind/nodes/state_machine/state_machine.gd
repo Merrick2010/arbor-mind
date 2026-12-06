@@ -413,6 +413,15 @@ func _switch_to(host: StateMachine, node: SMState, reason: StringName, payload: 
 		if old_branch[common] != new_branch[common]:
 			break
 		common += 1
+	# 守卫先行：将要进入的整条链全部通过才动现有状态，避免留下半切换。
+	for index in range(common, new_branch.size()):
+		var entering_state: SMState = new_branch[index]
+		var origin_state: SMState = null
+		if index < old_branch.size():
+			origin_state = old_branch[index]
+		if not entering_state.can_enter(origin_state, payload):
+			_reject(reason, "守卫未通过：%s" % entering_state.get_state_path())
+			return
 	# 从最深的旧状态往上 exit，保证子状态先于父状态退出。
 	for index in range(old_branch.size() - 1, common - 1, -1):
 		var leaving: SMState = old_branch[index]

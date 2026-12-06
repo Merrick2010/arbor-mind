@@ -123,6 +123,7 @@ static func check_state_machine(machine: StateMachine) -> PackedStringArray:
 			seen[id] = true
 		if _flag(state, "is_initial"):
 			initial_count += 1
+		warnings.append_array(check_guard(state))
 		if state is StateMachine and _flag(state, "auto_start"):
 			warnings.append("嵌套状态机 %s 不需要 auto_start，tick 由根状态机驱动。" % id)
 	if initial_count == 0:
@@ -168,6 +169,17 @@ static func check_decorator(decorator: BTDecorator) -> PackedStringArray:
 
 
 ## 检查条件表达式是否可解析。
+## 检查状态上配置的进入守卫表达式能否解析。
+static func check_guard(state: SMState) -> PackedStringArray:
+	var warnings := PackedStringArray()
+	var source := _text(state, "guard_expression").strip_edges()
+	if source.is_empty():
+		return warnings
+	if not _parse_expression(source, PackedStringArray(["from", "to", "blackboard", "payload"])):
+		warnings.append("守卫表达式无法解析：%s" % source)
+	return warnings
+
+
 static func check_condition(condition: BTCondition) -> PackedStringArray:
 	return check_expression_property(condition)
 
@@ -444,6 +456,10 @@ static func _load_icon(uid: String) -> Texture2D:
 	return texture
 
 
-static func _parse_expression(source: String) -> bool:
+static func _parse_expression(
+		source: String, variables: PackedStringArray = PackedStringArray()
+) -> bool:
+	if variables.is_empty():
+		variables = PackedStringArray(["actor", "blackboard"])
 	var compiled := Expression.new()
-	return compiled.parse(source, PackedStringArray(["actor", "blackboard"])) == OK
+	return compiled.parse(source, variables) == OK

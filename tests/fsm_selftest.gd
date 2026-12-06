@@ -27,6 +27,7 @@ func _initialize() -> void:
 	machine.set_physics_process(false)
 	machine.transition_rejected.connect(_on_rejected)
 	_check_flow(machine)
+	_check_guards(machine)
 	print("---- %d passed, %d failed ----" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -70,6 +71,59 @@ func _check_flow(machine: StateMachine) -> void:
 	_assert_equal(idle.tick_count, 1, "链式 tick 到达叶子")
 	idle.consumed_event = &"ping"
 	_assert_true(machine.send_event(&"ping"), "事件自下而上被叶子消费")
+
+
+func _check_guards(machine: StateMachine) -> void:
+	var board := Blackboard.new()
+	board.set_value("allow", false)
+	board.set_value("attack_ok", true)
+	machine.set_blackboard(board)
+	var combat: SMState = machine.get_child_state(&"Combat")
+	combat.guard_expression = 'blackboard.get_value("allow", true)'
+	var before := machine.get_active_path()
+	_rejected.clear()
+	machine.request_transition(&"/Combat/Attack")
+	machine.flush_transitions()
+	_assert_equal(machine.get_active_path(), before, "守卫未通过时不改变状态")
+	_assert_equal(_rejected.size(), 1, "守卫未通过触发 transition_rejected")
+
+	board.set_value("allow", true)
+	board.set_value("attack_ok", false)
+	var attack: SMState = combat.get_child_state(&"Attack")
+	attack.guard_expression = 'blackboard.get_value("attack_ok", false)'
+	_rejected.clear()
+	machine.request_transition(&"/Combat/Attack")
+	machine.flush_transitions()
+	_assert_equal(machine.get_active_path(), before, "链路中任一守卫失败则整体不切换")
+	_assert_equal(_rejected.size(), 1, "链路守卫失败只上报一次")
+
+	board.set_value("attack_ok", true)
+	machine.request_transition(&"/Combat/Attack")
+	machine.flush_transitions()
+	_assert_equal(machine.get_active_path(), "/Player/Combat/Attack", "守卫通过后正常转移")
+
+	var small := StateMachine.new()
+	small.name = "Small"
+	small.auto_start = false
+	_add_probe(small, &"First", true)
+	var guarded := GuardedState.new()
+	guarded.name = "Second"
+	small.add_child(guarded)
+	root.add_child(small)
+	small.set_process(false)
+	small.set_physics_process(false)
+	small.transition_rejected.connect(_on_rejected)
+	small.start()
+	guarded.allow = false
+	_rejected.clear()
+	small.request_transition(&"Second")
+	small.flush_transitions()
+	_assert_equal(small.get_active_path(), "/Small/First", "can_enter 返回 false 时拒绝转移")
+	guarded.allow = true
+	small.request_transition(&"Second")
+	small.flush_transitions()
+	_assert_equal(small.get_active_path(), "/Small/Second", "can_enter 返回 true 时允许转移")
+	small.queue_free()
 
 
 func _build_machine() -> StateMachine:
@@ -127,6 +181,18 @@ func _on_rejected(target: StringName, message: String) -> void:
 ##
 ## 探针状态：只记录 enter/exit/[code]tick[/code] 次数，用于断言切换语义。
 ##
+##
+## 用代码守卫的状态：allow 为 false 时拒绝任何进入。
+##
+class GuardedState extends SMState:
+	## 是否允许进入。
+	var allow: bool = true
+
+
+	func can_enter(_from: SMState, _payload: Variant) -> bool:
+		return allow
+
+
 class ProbeState extends SMState:
 	## 进入次数。
 	var enter_count: int = 0
