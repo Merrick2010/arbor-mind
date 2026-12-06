@@ -29,6 +29,7 @@ func _initialize() -> void:
 	_check_flow(machine)
 	_check_guards(machine)
 	_check_history()
+	_check_parallel()
 	print("---- %d passed, %d failed ----" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -168,6 +169,70 @@ func _check_history() -> void:
 	deep.request_transition(&"/Locomotion")
 	deep.flush_transitions()
 	_assert_equal(deep.get_active_path(), "/Player/Locomotion/Idle", "历史：清空后回到初始子状态")
+
+
+func _check_parallel() -> void:
+	var machine := StateMachine.new()
+	machine.name = "Parallel"
+	machine.auto_start = false
+	machine.parallel = true
+	machine.transition_rejected.connect(_on_rejected)
+
+	var combat := StateMachine.new()
+	combat.name = "Combat"
+	var combat_idle := _add_probe(combat, &"Idle", true)
+	_add_probe(combat, &"Attack", false)
+	machine.add_child(combat)
+
+	var defense := StateMachine.new()
+	defense.name = "Defense"
+	var guard := _add_probe(defense, &"Guard", true)
+	_add_probe(defense, &"Dodge", false)
+	machine.add_child(defense)
+
+	machine.start()
+	_assert_equal(
+		machine.get_active_path(),
+		"/Parallel/Combat/Idle|/Parallel/Defense/Guard",
+		"并行：启动时所有区域同时激活"
+	)
+	_assert_equal(machine.get_active_states().size(), 2, "并行：两个区域都是激活状态")
+	_assert_true(machine.is_in(&"/Combat/Attack") == false, "并行：is_in 不命中未激活状态")
+	_assert_true(machine.is_in(&"/Defense"), "并行：is_in 命中区域路径")
+
+	machine.advance(0.1)
+	_assert_equal(combat_idle.tick_count, 1, "并行：区域一被驱动")
+	_assert_equal(guard.tick_count, 1, "并行：区域二被驱动")
+
+	machine.request_transition(&"Combat/Attack")
+	machine.flush_transitions()
+	_assert_equal(
+		machine.get_active_path(),
+		"/Parallel/Combat/Attack|/Parallel/Defense/Guard",
+		"并行：区域内转移不影响其他区域"
+	)
+
+	_rejected.clear()
+	machine.request_transition(&"Guard")
+	machine.flush_transitions()
+	_assert_equal(_rejected.size(), 1, "并行：单名不跨区域冒泡")
+
+	var attack: SMState = combat.get_child_state(&"Attack")
+	attack.request_transition(&"^")
+	machine.flush_transitions()
+	_assert_equal(
+		machine.get_active_path(),
+		"/Parallel/Combat/Idle|/Parallel/Defense/Guard",
+		"并行：^ 只重置所在区域"
+	)
+
+	guard.consumed_event = &"ping"
+	_assert_true(machine.send_event(&"ping"), "并行：事件广播到所有区域")
+	_assert_true(machine.send_event(&"nobody") == false, "并行：无人消费时返回 false")
+
+	machine.stop()
+	_assert_equal(machine.get_active_path(), "", "并行：stop 清空所有区域")
+	_assert_equal(machine.get_active_states().size(), 0, "并行：stop 后没有激活状态")
 
 
 func _build_machine() -> StateMachine:

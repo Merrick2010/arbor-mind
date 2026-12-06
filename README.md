@@ -3,7 +3,7 @@
 Godot 4 的分层状态机与行为树插件：纯节点搭建、路径式转移、共享黑板，附带检查器结构视图与运行时调试面板。
 
 - 状态机与行为树各自独立可用，也可以互相嵌套
-- 状态机支持多层嵌套、事件冒泡、把控制权交还父级的 `^` 转移、进入守卫与历史状态
+- 状态机支持多层嵌套、事件冒泡、把控制权交还父级的 `^` 转移、进入守卫、历史状态与并行区域
 - 行为树支持响应式/记忆式两种语义、装饰器、表达式条件、效用选择与条件中止
 - 黑板是普通资源，可在检查器里直接编辑，支持键声明表与类型校验
 - 编辑器里能在检查器顶部看结构树，在调试器面板里改值、暂停、单步、下断点、回放时间线
@@ -157,7 +157,7 @@ board.has_value("player/mp")             # false
 # 首次先让编辑器导入一次
 godot --headless --path . --editor --quit
 
-godot --headless --path . --script res://tests/fsm_selftest.gd                # 状态机 29 项
+godot --headless --path . --script res://tests/fsm_selftest.gd                # 状态机 42 项
 godot --headless --path . --script res://tests/bt_selftest.gd                 # 行为树 63 项
 godot --headless --path . --script res://tests/debug_selftest.gd              # 调试数据层 73 项
 godot --headless --path . --script res://tests/blackboard_selftest.gd         # 黑板 39 项

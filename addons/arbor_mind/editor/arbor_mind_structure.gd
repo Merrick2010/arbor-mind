@@ -113,6 +113,7 @@ static func check_state_machine(machine: StateMachine) -> PackedStringArray:
 	if states.is_empty():
 		warnings.append("状态机至少需要一个直接子状态。")
 		return warnings
+	var is_parallel := _flag(machine, "parallel")
 	var initial_count := 0
 	var seen: Dictionary[StringName, bool] = {}
 	for state in states:
@@ -123,16 +124,22 @@ static func check_state_machine(machine: StateMachine) -> PackedStringArray:
 			seen[id] = true
 		if _flag(state, "is_initial"):
 			initial_count += 1
+		if is_parallel and state is StateMachine and _flag(state, "history_mode"):
+			warnings.append("并行区域 %s 的 history_mode 不会生效，并行机不记忆历史。" % id)
 		warnings.append_array(check_guard(state))
 		if state is StateMachine and _flag(state, "auto_start"):
 			warnings.append("嵌套状态机 %s 不需要 auto_start，tick 由根状态机驱动。" % id)
 	var board: Variant = machine.get("blackboard")
 	if board is Blackboard:
 		warnings.append_array(check_blackboard(board as Blackboard))
-	if initial_count == 0:
-		warnings.append("没有标记 is_initial 的子状态，start() 无法启动。")
-	elif initial_count > 1:
-		warnings.append("有 %d 个 is_initial 的子状态，只会使用第一个。" % initial_count)
+	# 并行机所有子状态同时激活，is_initial 不参与启动。
+	if not is_parallel:
+		if initial_count == 0:
+			warnings.append("没有标记 is_initial 的子状态，start() 无法启动。")
+		elif initial_count > 1:
+			warnings.append("有 %d 个 is_initial 的子状态，只会使用第一个。" % initial_count)
+	elif _flag(machine, "history_mode"):
+		warnings.append("并行机会忽略 history_mode，各区域重新进入时都回到 is_initial。")
 	return warnings
 
 

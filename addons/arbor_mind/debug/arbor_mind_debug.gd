@@ -464,10 +464,11 @@ static func _snapshot_machine(machine: StateMachine) -> Dictionary:
 	}
 
 
-static func _machine_node(machine: StateMachine, active: SMState) -> Dictionary:
+static func _machine_node(machine: StateMachine, _active: SMState) -> Dictionary:
 	var children: Array[Dictionary] = []
+	var actives := machine.get_active_states()
 	for state in machine.get_child_states():
-		children.append(_state_node(state, state == active))
+		children.append(_state_node(state, actives.has(state)))
 	return {
 		"id": machine.get_instance_id(),
 		"label": String(machine.name),
@@ -475,7 +476,7 @@ static func _machine_node(machine: StateMachine, active: SMState) -> Dictionary:
 		"path": machine.get_state_path(),
 		"state_id": String(machine.get_state_id()),
 		"is_initial": machine.is_initial,
-		"active": active != null,
+		"active": not actives.is_empty(),
 		"children": children,
 	}
 
@@ -484,9 +485,9 @@ static func _state_node(state: SMState, active: bool) -> Dictionary:
 	var children: Array[Dictionary] = []
 	if state is StateMachine:
 		var machine := state as StateMachine
-		var child_active := machine.get_active_state()
+		var actives := machine.get_active_states()
 		for child in machine.get_child_states():
-			children.append(_state_node(child, child == child_active))
+			children.append(_state_node(child, actives.has(child)))
 	return {
 		"id": state.get_instance_id(),
 		"label": String(state.name),

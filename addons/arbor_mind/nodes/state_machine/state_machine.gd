@@ -49,6 +49,10 @@ enum HistoryMode {
 ## 记忆只在切换离开本机时生效，重新进入本机时恢复。
 @export var history_mode: HistoryMode = HistoryMode.NONE
 
+## 并行模式：所有直接子状态都是同时激活的区域。[br]
+## 区域之间互不干扰，事件会广播给每个区域；并行机忽略 history_mode。
+@export var parallel: bool = false
+
 
 ## 子状态索引，键为 [code]state_id[/code] 或节点名。
 var _children_by_id: Dictionary[StringName, SMState] = {}
@@ -65,6 +69,9 @@ var _transitions_this_frame: int = 0
 
 ## 调试器暂停标记，为 true 时 [code]advance[/code] 直接返回。
 var _debug_paused: bool = false
+
+## 并行模式下各区域当前激活的状态，键为区域标识。
+var _regions: Dictionary[StringName, SMState] = {}
 
 ## 上次激活的直接子状态，供 SHALLOW / DEEP 恢复。
 var _history: SMState = null
@@ -130,6 +137,12 @@ func start() -> void:
 		set_blackboard(blackboard)
 	if _children_by_id.is_empty():
 		_collect_children()
+	if parallel:
+		if not _regions.is_empty():
+			push_warning("StateMachine: %s 已启动，忽略重复的 start()" % get_state_path())
+			return
+		_start_parallel()
+		return
 	if _active != null:
 		push_warning("StateMachine: %s 已启动，忽略重复的 start()" % get_state_path())
 		return
@@ -143,6 +156,11 @@ func start() -> void:
 ## 立即退出当前激活链，回到未启动状态。[br]
 ## 之后可以再次 start。
 func stop() -> void:
+	if parallel:
+		if _regions.is_empty():
+			return
+		_stop_parallel()
+		return
 	if _active == null:
 		return
 	var chain := _active_chain(self)
@@ -181,27 +199,49 @@ func flush_transitions() -> void:
 	_flush_pending()
 
 
-## 返回当前激活的直接子状态。
+## 返回当前激活的直接子状态。[br]
+## 并行机返回第一个区域，完整列表请用 get_active_states。
 func get_active_state() -> SMState:
+	if parallel:
+		var regions := get_active_states()
+		if regions.is_empty():
+			return null
+		return regions[0]
 	return _active
 
 
+## 返回所有激活的直接子状态。[br]
+## 单链状态机最多一个元素，并行机按子节点顺序返回每个区域。
+func get_active_states() -> Array[SMState]:
+	var states: Array[SMState] = []
+	if not parallel:
+		if _active != null:
+			states.append(_active)
+		return states
+	for region in _region_roots():
+		states.append(region)
+	return states
+
+
 ## 返回当前激活路径最末端的叶子状态。[br]
-## 未启动时为 null。
+## 未启动时为 null；并行机返回第一个区域的叶子。
 func get_active_leaf() -> SMState:
-	# 沿激活链一路向下，直到当前节点不再是状态机为止。
-	var cursor: SMState = _active
-	while cursor != null and cursor is StateMachine:
-		var next_state: SMState = (cursor as StateMachine)._active
-		if next_state == null:
-			break
-		cursor = next_state
-	return cursor
+	var root := get_active_state()
+	if root == null:
+		return null
+	return _leaf_of(root)
 
 
 ## 返回当前激活叶子的逻辑路径。[br]
-## 未启动时返回空字符串。
+## 未启动时返回空字符串；并行机用 [code]|[/code] 连接各区域的叶子路径。
 func get_active_path() -> String:
+	if parallel:
+		var parts := PackedStringArray()
+		for region in _region_roots():
+			var leaf := _leaf_of(region)
+			if leaf != null:
+				parts.append(leaf.get_state_path())
+		return "|".join(parts)
 	var leaf := get_active_leaf()
 	if leaf == null:
 		return ""
@@ -293,13 +333,13 @@ func get_root_machine() -> StateMachine:
 ## 判断当前激活叶子是否位于给定路径之下。[br]
 ## 路径可写相对或绝对形式。
 func is_in(path: StringName) -> bool:
-	var leaf := get_active_leaf()
-	if leaf == null:
-		return false
 	# 前缀匹配：&/Locomotion 也能命中 /Player/Locomotion/Idle。
 	var wanted := _absolute_path(String(path))
-	var current := leaf.get_state_path()
-	return current == wanted or current.begins_with(wanted + "/")
+	for state in _active_chain(self):
+		var current := state.get_state_path()
+		if current == wanted or current.begins_with(wanted + "/"):
+			return true
+	return false
 
 
 ## 自下而上分发事件，任一状态消费即停止，并返回是否被消费。
@@ -354,14 +394,26 @@ func _tick_chain(delta: float, is_logic: bool) -> void:
 func _active_chain(machine: StateMachine) -> Array[SMState]:
 	# 返回 [驱动方, 直接子状态, ... , 叶子] 的完整激活链。
 	var chain: Array[SMState] = [machine]
+	for state in _chain_from_active(machine):
+		chain.append(state)
+	return chain
+
+
+func _chain_from_active(machine: StateMachine) -> Array[SMState]:
+	# 并行机把每个区域的链首尾相接，单链机就是一路向下的那条链。
+	var states: Array[SMState] = []
+	if machine.parallel:
+		for region in machine._region_roots():
+			states.append_array(machine._chain_from(region))
+		return states
 	var cursor: SMState = machine._active
 	while cursor != null:
-		chain.append(cursor)
+		states.append(cursor)
 		if cursor is StateMachine:
 			cursor = (cursor as StateMachine)._active
 		else:
 			cursor = null
-	return chain
+	return states
 
 
 func _enter_chain(host: StateMachine, node: SMState) -> Array[SMState]:
@@ -434,6 +486,9 @@ func _execute(origin: StateMachine, target: StringName, payload: Variant) -> voi
 		if child != null:
 			_switch_to(machine, child, target, payload)
 			return
+		# 单名只在当前区域链上冒泡，并行机的兄弟区域必须写全路径。
+		if machine.parallel:
+			break
 		machine = machine.get_machine()
 	_reject(target, "未找到同名状态")
 
@@ -442,6 +497,19 @@ func _execute_up(origin: StateMachine, target: StringName, payload: Variant) -> 
 	var parent := origin.get_machine()
 	if parent == null:
 		_reject(target, "根状态机没有上级可移交")
+		return
+	if parent.parallel:
+		# 并行区域里的 "^" 只重置自己所在的区域，其他区域不受影响。
+		var region := parent._region_of(origin)
+		if region == null:
+			_reject(target, "无法定位所在区域")
+			return
+		if region is StateMachine:
+			var region_initial: SMState = (region as StateMachine).get_initial_child()
+			if region_initial != null:
+				_switch_region(parent, region_initial, target, payload)
+				return
+		_restart_region(parent, region, target, payload)
 		return
 	var initial := parent.get_initial_child()
 	if initial == null:
@@ -472,6 +540,9 @@ func _descend(machine: StateMachine, segments: PackedStringArray) -> SMState:
 
 
 func _switch_to(host: StateMachine, node: SMState, reason: StringName, payload: Variant) -> void:
+	if host.parallel:
+		_switch_region(host, node, reason, payload)
+		return
 	var previous: SMState = host._active
 	var old_chain := _active_chain(host)
 	var old_branch: Array[SMState] = []
@@ -545,7 +616,8 @@ func _record_history(branch: Array[SMState]) -> void:
 		if not holder is StateMachine:
 			continue
 		var machine := holder as StateMachine
-		if machine.history_mode == HistoryMode.NONE:
+		# 并行机同时有多个区域，历史语义不成立，直接跳过。
+		if machine.parallel or machine.history_mode == HistoryMode.NONE:
 			continue
 		machine._history = branch[index + 1]
 		if machine.history_mode == HistoryMode.DEEP:
@@ -558,3 +630,182 @@ func _is_history_valid(state: SMState) -> bool:
 	if state.get_machine() != self:
 		return false
 	return not _children_by_id.is_empty()
+
+
+func _start_parallel() -> void:
+	# 并行机启动时所有直接子状态同时进入，顺序按场景树里的子节点顺序。
+	_regions.clear()
+	for region in _ordered_states():
+		var branch := _enter_chain(self, region)
+		# 先写回每台子机内部的激活子状态，再自上而下 enter。
+		for index in range(branch.size() - 1):
+			var holder: SMState = branch[index]
+			if holder is StateMachine:
+				(holder as StateMachine)._active = branch[index + 1]
+		for index in range(branch.size()):
+			branch[index].enter(null, &"start")
+		_regions[region.get_state_id()] = region
+	if _regions.is_empty():
+		push_error("StateMachine: %s 是并行机，但没有可用的区域" % get_state_path())
+		return
+	state_changed.emit(null, _ordered_states()[0], &"start")
+
+
+func _stop_parallel() -> void:
+	# 退出顺序与进入相反，保证区域先于并行机收尾。
+	var roots := _region_roots()
+	for index in range(roots.size() - 1, -1, -1):
+		var chain := _chain_from(roots[index])
+		for cursor in range(chain.size() - 1, -1, -1):
+			var state := chain[cursor]
+			state.exit(null, &"stop")
+			if state is StateMachine:
+				(state as StateMachine)._active = null
+	_regions.clear()
+	_pending.clear()
+
+
+func _ordered_states() -> Array[SMState]:
+	# 按场景树顺序返回直接子状态，tick 与 enter/exit 都用这个顺序。
+	var states: Array[SMState] = []
+	for child in get_children():
+		if child is SMState:
+			states.append(child as SMState)
+	return states
+
+
+func _region_roots() -> Array[SMState]:
+	var roots: Array[SMState] = []
+	for state in _ordered_states():
+		if _regions.has(state.get_state_id()):
+			roots.append(state)
+	return roots
+
+
+func _region_of(node: SMState) -> SMState:
+	# 沿 _machine 往上找，直到某一层的父机就是本机，那一层就是区域根。
+	var cursor: SMState = node
+	while cursor != null:
+		var parent := cursor.get_machine()
+		if parent == self:
+			return cursor
+		cursor = parent
+	return null
+
+
+func _chain_from(state: SMState) -> Array[SMState]:
+	# 返回从给定状态一路向下的激活链（含自己）。
+	var chain: Array[SMState] = [state]
+	var cursor: SMState = state
+	while cursor is StateMachine:
+		var machine := cursor as StateMachine
+		if machine.parallel:
+			chain.append_array(machine._chain_from_active(machine))
+			break
+		var next: SMState = machine._active
+		if next == null:
+			break
+		chain.append(next)
+		cursor = next
+	return chain
+
+
+func _leaf_of(state: SMState) -> SMState:
+	var cursor: SMState = state
+	while cursor is StateMachine:
+		var machine := cursor as StateMachine
+		if machine.parallel:
+			var regions := machine._region_roots()
+			if regions.is_empty():
+				break
+			cursor = regions[0]
+			continue
+		var next: SMState = machine._active
+		if next == null:
+			break
+		cursor = next
+	return cursor
+
+
+func _switch_region(
+	host: StateMachine,
+	node: SMState,
+	reason: StringName,
+	payload: Variant
+) -> void:
+	# 并行机里的切换只影响目标状态所在的区域，其他区域保持原样。
+	var region := host._region_of(node)
+	if region == null:
+		_reject(reason, "目标不在任何并行区域里")
+		return
+	if not host._regions.has(region.get_state_id()):
+		_reject(reason, "并行区域 %s 尚未激活" % region.get_state_id())
+		return
+	var previous_leaf := host._leaf_of(region)
+	var old_branch := host._chain_from(region)
+	var new_branch := _enter_chain(host, node)
+	if new_branch.is_empty() or new_branch[0] != region:
+		_reject(reason, "并行区域路径无法解析")
+		return
+	# 公共前缀表示新旧路径共用的祖先，这部分既不退出也不重新进入。
+	var common := 0
+	while common < old_branch.size() and common < new_branch.size():
+		if old_branch[common] != new_branch[common]:
+			break
+		common += 1
+	for index in range(common, new_branch.size()):
+		var entering_state: SMState = new_branch[index]
+		var origin_state: SMState = null
+		if index < old_branch.size():
+			origin_state = old_branch[index]
+		if not entering_state.can_enter(origin_state, payload):
+			_reject(reason, "守卫未通过：%s" % entering_state.get_state_path())
+			return
+	for index in range(old_branch.size() - 1, common - 1, -1):
+		var leaving: SMState = old_branch[index]
+		var to_state: SMState = null
+		if index < new_branch.size():
+			to_state = new_branch[index]
+		leaving.exit(to_state, reason)
+		if leaving is StateMachine:
+			(leaving as StateMachine)._active = null
+	var holder_start := common - 1 if common > 0 else 0
+	for index in range(holder_start, new_branch.size() - 1):
+		var holder: SMState = new_branch[index]
+		if holder is StateMachine:
+			(holder as StateMachine)._active = new_branch[index + 1]
+	for index in range(common, new_branch.size()):
+		var entering: SMState = new_branch[index]
+		var enter_from: SMState = null
+		if index < old_branch.size():
+			enter_from = old_branch[index]
+		entering.enter(enter_from, payload)
+	if ArborMindDebug.is_breaking():
+		ArborMindDebug.report_state_enter(new_branch[0])
+	state_changed.emit(previous_leaf, new_branch[0], reason)
+
+
+func _restart_region(
+	host: StateMachine,
+	region: SMState,
+	reason: StringName,
+	payload: Variant
+) -> void:
+	# 区域根是普通状态（或没有子状态）时，直接退出再进入整条链。
+	var chain := host._chain_from(region)
+	for index in range(chain.size() - 1, -1, -1):
+		var leaving: SMState = chain[index]
+		leaving.exit(null, reason)
+		if leaving is StateMachine:
+			(leaving as StateMachine)._active = null
+	var branch := host._enter_chain(host, region)
+	for state in branch:
+		if not state.can_enter(null, payload):
+			_reject(reason, "守卫未通过：%s" % state.get_state_path())
+			return
+	for state in branch:
+		state.enter(null, payload)
+	host._regions[region.get_state_id()] = region
+	if ArborMindDebug.is_breaking():
+		ArborMindDebug.report_state_enter(region)
+	state_changed.emit(region, region, reason)
