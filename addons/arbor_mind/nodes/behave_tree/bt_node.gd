@@ -21,6 +21,25 @@ enum Status {
 }
 
 
+## 条件中止模式。[br]
+## NONE 关闭；SELF 自身观察条件失效时中止自己；[br]
+## LOWER_PRIORITY 前序兄弟的观察条件成立时中止后面正在运行的分支；BOTH 两者都开。
+enum AbortMode {
+	NONE, ## 不做条件中止。
+	SELF, ## 观察条件失效时中止自己。
+	LOWER_PRIORITY, ## 高优先级兄弟的观察条件成立时中止低优先级分支。
+	BOTH, ## 同时启用两种中止。
+}
+
+
+## 条件中止模式。[br]
+## 由组合节点、装饰节点或叶子节点自己声明。
+@export var abort_mode: AbortMode = AbortMode.NONE
+
+## 观察条件：判定本节点是否该被中止。[br]
+## 留空时自动取子树里的第一个 BTCondition。
+@export var observer: BTCondition = null
+
 ## 所属行为树，由根节点收集子节点时写入。
 var _tree: BehaviorTree = null
 
@@ -108,8 +127,14 @@ func tick(_delta: float) -> Status:
 
 
 ## 执行一次 [code]tick[/code] 并记录状态码。[br]
-## 父节点驱动子节点时走这里，调试界面才能读到结果。
+## 父节点驱动子节点时走这里，调试界面才能读到结果。[br]
+## 启用 SELF 中止且观察条件失效时，会先中断自己再返回失败。
 func _tick_tracked(delta: float) -> Status:
+	if should_abort_self():
+		interrupt()
+		restart()
+		_debug_status = int(Status.FAILURE)
+		return Status.FAILURE
 	var status := tick(delta)
 	_debug_status = int(status)
 	return status
@@ -132,6 +157,36 @@ func after_run() -> void:
 	pass
 
 
+## 本节点是否应因自身观察条件失效而中止。[br]
+## 只有 SELF / BOTH 模式会触发，条件节点自身不参与判定。
+func should_abort_self() -> bool:
+	if abort_mode != AbortMode.SELF and abort_mode != AbortMode.BOTH:
+		return false
+	if self is BTCondition:
+		return false
+	var condition := find_observer()
+	if condition == null:
+		return false
+	return not condition.evaluate()
+
+
+## 返回本节点使用的观察条件。[br]
+## 优先用 observer 槽，留空时在自身子树里找第一个 BTCondition。
+func find_observer() -> BTCondition:
+	if observer != null and is_instance_valid(observer):
+		return observer
+	return _find_condition(self)
+
+
+## 观察条件是否成立。[br]
+## 没有观察条件时返回 false，表示不构成中止依据。
+func observer_passes() -> bool:
+	var condition := find_observer()
+	if condition == null or condition == self:
+		return false
+	return condition.evaluate()
+
+
 ## 中断本节点。[br]
 ## 组合与装饰节点需要继续向下传播。
 func interrupt() -> void:
@@ -151,3 +206,16 @@ func _on_child_changed(_node: Node) -> void:
 ## 重命名后重算本节点的警告，因为标识会回退到节点名。
 func _on_renamed() -> void:
 	ArborMindStructure.refresh_warnings(self)
+
+
+func _find_condition(node: Node) -> BTCondition:
+	# 先找直接子节点，保证靠近自己的条件优先；找不到再往下递归。
+	for child in node.get_children():
+		if child is BTCondition:
+			return child as BTCondition
+	for child in node.get_children():
+		if child is BTNode:
+			var found := _find_condition(child)
+			if found != null:
+				return found
+	return null

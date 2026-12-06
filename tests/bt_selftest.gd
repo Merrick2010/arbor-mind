@@ -35,6 +35,7 @@ func _initialize() -> void:
 	_test_timeout()
 	_test_do_once()
 	_test_utility_selector()
+	_test_abort()
 	print("通过 %d 项，失败 %d 项" % [_passed, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -341,6 +342,66 @@ func _test_do_once() -> void:
 	once.restart()
 	_tick(tree)
 	_expect("只做一次：重启后可再执行", action.runs == 2)
+
+
+func _test_abort() -> void:
+	var tree := _new_tree()
+	var sequence := BTSequence.new()
+	sequence.reactive = true
+	var guard := ProbeCondition.new()
+	guard.value = true
+	var work := ProbeAction.new()
+	work.finish_after = 100
+	var keeper := BTInverter.new()
+	keeper.abort_mode = BTNode.AbortMode.SELF
+	keeper.observer = guard
+	keeper.add_child(work)
+	sequence.add_child(keeper)
+	tree.add_child(sequence)
+	_attach(tree)
+	_tick(tree)
+	_expect("条件中止：观察条件成立时正常执行", work.runs == 1)
+	guard.value = false
+	_tick(tree)
+	# 装饰器自身中止与父节点的收尾各中断一次，这里只关心确实被中断过。
+	_expect("条件中止：观察条件失效后自己中止", work.interrupts >= 1)
+	_expect("条件中止：中止后返回失败", tree.get_last_status() == BTNode.Status.FAILURE)
+
+	var fallback_tree := _new_tree()
+	var fallback_sequence := BTSequence.new()
+	fallback_sequence.abort_mode = BTNode.AbortMode.SELF
+	var inline_guard := ProbeCondition.new()
+	inline_guard.value = true
+	var fallback_work := ProbeAction.new()
+	fallback_work.finish_after = 100
+	fallback_sequence.add_child(inline_guard)
+	fallback_sequence.add_child(fallback_work)
+	fallback_tree.add_child(fallback_sequence)
+	_attach(fallback_tree)
+	_tick(fallback_tree)
+	_expect("条件中止：观察者留空时回退到子树条件", fallback_work.runs == 1)
+	inline_guard.value = false
+	_tick(fallback_tree)
+	_expect("条件中止：回退的观察者同样生效", fallback_work.interrupts >= 1)
+
+	var lower_tree := _new_tree()
+	var selector := BTSelector.new()
+	selector.reactive = true
+	selector.abort_mode = BTNode.AbortMode.LOWER_PRIORITY
+	var first := ProbeAction.new()
+	first.finish_after = 1
+	first.result = BTNode.Status.FAILURE
+	first.observer = ProbeCondition.new()
+	var second := ProbeAction.new()
+	second.finish_after = 100
+	selector.add_child(first)
+	selector.add_child(second)
+	lower_tree.add_child(selector)
+	_attach(lower_tree)
+	_tick(lower_tree)
+	_expect("条件中止：前序失败后执行后面的分支", selector.get_running_index() == 1)
+	_tick(lower_tree)
+	_expect("条件中止：前序条件成立时中断后面分支", second.interrupts == 1)
 
 
 func _test_utility_selector() -> void:

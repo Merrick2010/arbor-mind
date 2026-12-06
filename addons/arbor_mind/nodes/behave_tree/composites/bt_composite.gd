@@ -38,6 +38,9 @@ func tick(delta: float) -> BTNode.Status:
 	if children.is_empty():
 		return BTNode.Status.FAILURE
 	var previous_running := _running_index
+	# 低优先级中止：前面兄弟的观察条件成立时，先打断后面正在跑的分支，再从头上重来。
+	if _apply_lower_priority_abort(children, previous_running):
+		previous_running = -1
 	# 响应式每帧从头评估，非响应式从上次的续跑位置开始。
 	var index := 0
 	if not reactive:
@@ -97,3 +100,19 @@ func _interrupt_stale(children: Array[BTNode], previous: int, keep: int) -> void
 	if previous < 0 or previous >= children.size() or previous == keep:
 		return
 	children[previous].interrupt()
+
+
+# 低优先级中止：检查正在运行的子节点前面所有兄弟的观察条件，
+# 只要有一个成立，就中断正在运行的分支并把游标复位。
+func _apply_lower_priority_abort(children: Array[BTNode], running: int) -> bool:
+	if abort_mode != BTNode.AbortMode.LOWER_PRIORITY and abort_mode != BTNode.AbortMode.BOTH:
+		return false
+	if running <= 0 or running >= children.size():
+		return false
+	for index in range(running):
+		if children[index].observer_passes():
+			children[running].interrupt()
+			_running_index = -1
+			_cursor = 0
+			return true
+	return false
