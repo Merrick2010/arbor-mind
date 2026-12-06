@@ -3,10 +3,10 @@
 Godot 4 的分层状态机与行为树插件：纯节点搭建、路径式转移、共享黑板，附带检查器结构视图与运行时调试面板。
 
 - 状态机与行为树各自独立可用，也可以互相嵌套
-- 状态机支持多层嵌套、事件冒泡、以及把控制权交还父级的 `^` 转移
-- 行为树支持响应式/记忆式两种语义、五种装饰器、表达式条件
-- 黑板是普通资源，可在检查器里直接编辑，运行时也能改
-- 编辑器里能在检查器顶部看结构树，在调试器面板里改值、暂停、单步
+- 状态机支持多层嵌套、事件冒泡、把控制权交还父级的 `^` 转移、进入守卫与历史状态
+- 行为树支持响应式/记忆式两种语义、装饰器、表达式条件、效用选择与条件中止
+- 黑板是普通资源，可在检查器里直接编辑，支持键声明表与类型校验
+- 编辑器里能在检查器顶部看结构树，在调试器面板里改值、暂停、单步、下断点、回放时间线
 
 ## 环境要求
 
@@ -157,10 +157,10 @@ board.has_value("player/mp")             # false
 # 首次先让编辑器导入一次
 godot --headless --path . --editor --quit
 
-godot --headless --path . --script res://tests/fsm_selftest.gd                # 状态机 16 项
-godot --headless --path . --script res://tests/bt_selftest.gd                 # 行为树 30 项
-godot --headless --path . --script res://tests/debug_selftest.gd              # 调试数据层 44 项
-godot --headless --path . --script res://tests/blackboard_selftest.gd         # 黑板 23 项
+godot --headless --path . --script res://tests/fsm_selftest.gd                # 状态机 29 项
+godot --headless --path . --script res://tests/bt_selftest.gd                 # 行为树 63 项
+godot --headless --path . --script res://tests/debug_selftest.gd              # 调试数据层 73 项
+godot --headless --path . --script res://tests/blackboard_selftest.gd         # 黑板 39 项
 godot --headless --path . --script res://tests/editor_structure_selftest.gd   # 结构视图 38 项
 godot --headless --path . --script res://tests/debug_graph_selftest.gd        # 节点图 31 项
 godot --headless --path . --script res://tests/debug_timeline_selftest.gd     # 时间线 11 项
@@ -209,7 +209,7 @@ docs/使用参考.md               # 完整使用文档
 
 ## 文档
 
-- [使用参考](docs/使用参考.md)：安装、逐项 API、编辑器搭建、手写 `.tscn`、FAQ、API 速查
+- [使用参考](docs/使用参考.md)：安装、逐项 API、编辑器搭建、手写 `.tscn`、FAQ、API 速查、进阶能力
 - [图标来源](addons/arbor_mind/icons/NOTICE.md)
 
 ## 致谢与许可
