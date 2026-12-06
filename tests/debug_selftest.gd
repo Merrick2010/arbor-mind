@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_check_tree()
 	_check_panel()
 	_check_pause_step_eval()
+	_check_breakpoints()
 	_check_debug_channel()
 	print("---- %d passed, %d failed ----" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -240,6 +241,63 @@ func _check_debug_channel() -> void:
 	_assert_equal(String(refresh.get("error", "")), "", "立即刷新不报错")
 
 
+func _check_breakpoints() -> void:
+	ArborMindDebug.clear_breakpoints()
+	_assert_true(not ArborMindDebug.is_breaking(), "没有断点时不做额外检查")
+
+	var machine := StateMachine.new()
+	machine.name = "BreakMachine"
+	machine.auto_start = false
+	var idle := ProbeState.new()
+	idle.name = "Idle"
+	idle.is_initial = true
+	var attack := ProbeState.new()
+	attack.name = "Attack"
+	machine.add_child(idle)
+	machine.add_child(attack)
+	root.add_child(machine)
+	machine.start()
+	machine.set_debug_paused(false)
+
+	ArborMindDebug.set_breakpoints([{"kind": "state", "target": "*Attack"}])
+	_assert_true(ArborMindDebug.is_breaking(), "设置断点后进入命中状态")
+	machine.request_transition(&"Attack")
+	machine.flush_transitions()
+	_assert_true(machine.is_debug_paused(), "命中状态断点后暂停状态机")
+	machine.set_debug_paused(false)
+
+	ArborMindDebug.set_breakpoints([{"kind": "state", "target": "/BreakMachine/Idle"}])
+	machine.request_transition(&"Attack")
+	machine.flush_transitions()
+	_assert_true(not machine.is_debug_paused(), "路径不匹配时不暂停")
+
+	ArborMindDebug.clear_breakpoints()
+	_assert_true(not ArborMindDebug.is_breaking(), "清空断点后不再检查")
+
+	var tree := BehaviorTree.new()
+	tree.name = "BreakTree"
+	tree.tick_rate = 0.0
+	var action := ProbeAction.new()
+	action.name = "HitMe"
+	action.result = BTNode.Status.RUNNING
+	tree.add_child(action)
+	root.add_child(tree)
+	tree.set_process(false)
+	ArborMindDebug.set_breakpoints([{"kind": "node", "target": "*HitMe"}])
+	tree.advance(0.1)
+	_assert_true(tree.is_debug_paused(), "命中节点断点后暂停行为树")
+	_assert_equal(action.runs, 1, "命中断点的那次 tick 仍然执行")
+
+	ArborMindDebug.set_breakpoints([{"kind": "node", "target": "*NoSuchNode"}])
+	tree.set_debug_paused(false)
+	tree.advance(0.1)
+	_assert_true(not tree.is_debug_paused(), "节点路径不匹配时不暂停")
+	ArborMindDebug.clear_breakpoints()
+
+	machine.queue_free()
+	tree.queue_free()
+
+
 func _check_pause_step_eval() -> void:
 	var tree := BehaviorTree.new()
 	tree.name = "StepTree"
@@ -264,7 +322,7 @@ func _check_pause_step_eval() -> void:
 		"paused": true,
 	})
 	_assert_true(bool(ack.get("ok", false)), "暂停行为树返回成功")
-	_assert_true(not tree.enabled, "暂停后行为树不再自动推进")
+	_assert_true(tree.is_debug_paused(), "暂停后行为树不再自动推进")
 
 	ack = ArborMindDebug.apply_command(root, {"op": "step", "instance_id": tree.get_instance_id()})
 	_assert_true(bool(ack.get("ok", false)), "单步返回成功")
@@ -314,7 +372,7 @@ func _check_pause_step_eval() -> void:
 		"instance_id": machine.get_instance_id(),
 		"paused": true,
 	})
-	_assert_true(not machine.is_processing(), "暂停后状态机不再自动推进")
+	_assert_true(machine.is_debug_paused(), "暂停后状态机不再自动推进")
 
 	tree.queue_free()
 	machine.queue_free()

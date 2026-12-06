@@ -107,6 +107,18 @@ var _timeline_filter: LineEdit = null
 ## 监视表达式输入框。
 var _watch_edit: LineEdit = null
 
+## 断点：类型下拉、目标输入与已添加列表。
+var _break_kind: OptionButton = null
+
+## 断点目标输入框。
+var _break_edit: LineEdit = null
+
+## 已添加的断点说明。
+var _break_label: Label = null
+
+## 本地保存的断点列表，元素为 [code]{kind, target}[/code]。
+var _breakers: Array[Dictionary] = []
+
 ## 监视结果列表。
 var _watch_tree: Tree = null
 
@@ -446,6 +458,36 @@ func _build_ui() -> void:
 	_watch_tree.custom_minimum_size = Vector2(0.0, 64.0)
 	_watch_tree.hide_root = true
 	controls.add_child(_watch_tree)
+
+	# 断点行：状态进入与节点 tick 两类，命中后只冻结状态机 / 行为树。
+	var break_row := HBoxContainer.new()
+	controls.add_child(break_row)
+
+	_break_kind = OptionButton.new()
+	_break_kind.add_item("状态进入")
+	_break_kind.add_item("节点 tick")
+	break_row.add_child(_break_kind)
+
+	_break_edit = LineEdit.new()
+	_break_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_break_edit.placeholder_text = "断点目标：/Machine/Combat/Attack 或 *Attack"
+	_break_edit.text_submitted.connect(_on_break_submitted)
+	break_row.add_child(_break_edit)
+
+	var break_button := Button.new()
+	break_button.text = "添加断点"
+	break_button.pressed.connect(_on_break_pressed)
+	break_row.add_child(break_button)
+
+	var clear_break_button := Button.new()
+	clear_break_button.text = "清空断点"
+	clear_break_button.pressed.connect(_on_clear_break_pressed)
+	break_row.add_child(clear_break_button)
+
+	_break_label = Label.new()
+	_break_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_break_label.text = "断点：无"
+	controls.add_child(_break_label)
 
 	# 监视控件挪到操作区最上面：紧挨黑板表，读与写分成上下两块。
 	controls.move_child(_watch_tree, 0)
@@ -880,6 +922,43 @@ func _on_structure_selected() -> void:
 
 func _on_watch_pressed() -> void:
 	_submit_watch()
+
+
+func _on_break_pressed() -> void:
+	_add_breakpoint()
+
+
+func _on_break_submitted(_text: String) -> void:
+	_add_breakpoint()
+
+
+func _on_clear_break_pressed() -> void:
+	_breakers.clear()
+	_break_label.text = "断点：无"
+	_send({"op": "set_breakpoints", "items": []})
+
+
+func _add_breakpoint() -> void:
+	var target := _break_edit.text.strip_edges()
+	if target.is_empty():
+		_status_label.text = "断点目标不能为空"
+		return
+	var kind := "state" if _break_kind.selected == 0 else "node"
+	for entry in _breakers:
+		if String(entry.get("kind", "")) == kind and String(entry.get("target", "")) == target:
+			_status_label.text = "断点已存在：%s" % target
+			return
+	_breakers.append({"kind": kind, "target": target})
+	_break_label.text = "断点：" + _break_text()
+	_send({"op": "set_breakpoints", "items": _breakers.duplicate(true)})
+
+
+func _break_text() -> String:
+	var parts := PackedStringArray()
+	for entry in _breakers:
+		var kind := "状态" if String(entry.get("kind", "")) == "state" else "节点"
+		parts.append("%s %s" % [kind, String(entry.get("target", ""))])
+	return "、".join(parts)
 
 
 func _on_watch_submitted(_text: String) -> void:

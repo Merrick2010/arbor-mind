@@ -54,6 +54,9 @@ var _last_status: BTNode.Status = BTNode.Status.FAILURE
 ## 距下一次 [code]tick[/code] 的累计时间。
 var _accumulator: float = 0.0
 
+## 调试器暂停标记，为 true 时 [code]advance[/code] 直接返回。
+var _debug_paused: bool = false
+
 
 ##
 ## 进入场景树时挂上结构监听。
@@ -110,7 +113,7 @@ func _get_configuration_warnings() -> PackedStringArray:
 ## 推进一个时间片。[br]
 ## 按 [code]tick_rate[/code] 累积，未到间隔时直接返回。
 func advance(delta: float) -> void:
-	if not enabled:
+	if _debug_paused or not enabled:
 		return
 	_ensure_root()
 	if _root == null:
@@ -151,6 +154,17 @@ func restart() -> void:
 		_root.restart()
 	_last_status = BTNode.Status.FAILURE
 	_accumulator = 0.0
+
+
+## 设置调试暂停。[br]
+## 暂停只拦住自动与手动推进，不影响游戏主循环。
+func set_debug_paused(value: bool) -> void:
+	_debug_paused = value
+
+
+## 是否处于调试暂停。
+func is_debug_paused() -> bool:
+	return _debug_paused
 
 
 ## 返回共享黑板。[br]

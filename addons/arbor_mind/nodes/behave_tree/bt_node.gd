@@ -130,6 +130,8 @@ func tick(_delta: float) -> Status:
 ## 父节点驱动子节点时走这里，调试界面才能读到结果。[br]
 ## 启用 SELF 中止且观察条件失效时，会先中断自己再返回失败。
 func _tick_tracked(delta: float) -> Status:
+	if ArborMindDebug.is_breaking():
+		ArborMindDebug.report_node_tick(self)
 	if should_abort_self():
 		interrupt()
 		restart()

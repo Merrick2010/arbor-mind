@@ -51,6 +51,16 @@ var _watches: Dictionary = {}
 ## 挂载用 add_child.call_deferred，所以要单独记一个标记。
 static var _spawned: bool = false
 
+## 断点列表，元素为 [code]{kind, target}[/code]。[br]
+## kind 取 "state"（状态进入）或 "node"（节点 tick）。
+static var _breakpoints: Array[Dictionary] = []
+
+## 中枢实例，静态的断点检查借它暂停目标实例。
+static var _current: ArborMindDebug = null
+
+## 最近一次命中的断点说明，随快照发给面板。
+var _last_hit: String = ""
+
 ## 是否已经播报过“调试通道已连接”。[br]
 ## 只播报一次，避免每帧刷屏。
 var _announced: bool = false
@@ -81,6 +91,7 @@ static func ensure_runtime() -> void:
 func _ready() -> void:
 	# 游戏暂停时也要继续上报，否则面板会停在暂停那一刻。
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_current = self
 	EngineDebugger.register_message_capture(CAPTURE_NAME, _on_capture)
 	print("[ArborMind] 调试中枢已启动，等待调试器连接")
 
@@ -98,7 +109,60 @@ func _process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	_current = null
 	EngineDebugger.unregister_message_capture(CAPTURE_NAME)
+
+
+## 是否配置了断点。[br]
+## 节点 tick 时先问这里，没有断点就完全不额外开销。
+static func is_breaking() -> bool:
+	return not _breakpoints.is_empty()
+
+
+## 设置断点列表。[br]
+## 元素为 [code]{kind, target}[/code]，target 可以是完整路径或带 [code]*[/code] 的片段。
+static func set_breakpoints(items: Array) -> void:
+	_breakpoints.clear()
+	for item in items:
+		if not item is Dictionary:
+			continue
+		var entry := item as Dictionary
+		var kind := String(entry.get("kind", ""))
+		var target := String(entry.get("target", "")).strip_edges()
+		if kind.is_empty() or target.is_empty():
+			continue
+		_breakpoints.append({"kind": kind, "target": target})
+
+
+## 清空全部断点。
+static func clear_breakpoints() -> void:
+	_breakpoints.clear()
+
+
+## 状态进入时检查断点，命中则暂停所属状态机。
+static func report_state_enter(state: SMState) -> void:
+	if state == null or _breakpoints.is_empty():
+		return
+	var path := state.get_state_path()
+	for entry in _breakpoints:
+		if String(entry.get("kind", "")) != "state":
+			continue
+		if _matches(String(entry.get("target", "")), path):
+			_hit(state, "状态进入 " + path)
+			return
+
+
+## 行为树节点 tick 时检查断点，命中则暂停所属行为树。
+static func report_node_tick(node: BTNode) -> void:
+	if node == null or _breakpoints.is_empty():
+		return
+	var path := _node_path(node)
+	for entry in _breakpoints:
+		if String(entry.get("kind", "")) != "node":
+			continue
+		if _matches(String(entry.get("target", "")), path):
+			_hit(node, "节点 tick " + path)
+			return
 
 
 ## 立即采集并推送一次快照。
@@ -111,6 +175,8 @@ func push_snapshot() -> void:
 	snapshot["rejections"] = _rejections.duplicate(true)
 	snapshot["events"] = _events.duplicate(true)
 	snapshot["watches"] = _evaluate_watches(get_tree().root)
+	snapshot["breakpoints"] = _breakpoints.duplicate(true)
+	snapshot["last_hit"] = _last_hit
 	EngineDebugger.send_message(String(CAPTURE_NAME) + ":snapshot", [snapshot])
 
 
@@ -325,6 +391,12 @@ static func apply_command(root: Node, command: Dictionary) -> Dictionary:
 			return _command_step(root, command)
 		"eval":
 			return _command_eval(root, command)
+		"set_breakpoints":
+			set_breakpoints(command.get("items", []))
+			return {"ok": true}
+		"clear_breakpoints":
+			clear_breakpoints()
+			return {"ok": true}
 		# 面板的「立即刷新」只要一份新快照：回执发出后中枢会顺手再推一次。
 		"snapshot":
 			return {"ok": true}
@@ -377,7 +449,7 @@ static func _snapshot_machine(machine: StateMachine) -> Dictionary:
 		"name": String(machine.name),
 		"path": machine.get_state_path(),
 		"active_path": machine.get_active_path(),
-		"paused": not machine.is_processing(),
+		"paused": machine.is_debug_paused() or not machine.is_processing(),
 		"tree": _machine_node(machine, machine.get_active_state()),
 		"board_id": board.get_instance_id() if board != null else 0,
 		"board": flatten_board(board),
@@ -432,7 +504,7 @@ static func _snapshot_tree(tree: BehaviorTree) -> Dictionary:
 		"path": path,
 		"last_status": int(tree.get_last_status()),
 		"enabled": tree.enabled,
-		"paused": not tree.enabled,
+		"paused": tree.is_debug_paused() or not tree.enabled,
 		"tick_rate": tree.tick_rate,
 		"tree": _bt_node(tree.get_root_node(), tree.find_running_node()),
 		"board_id": board.get_instance_id() if board != null else 0,
@@ -565,12 +637,11 @@ static func _command_set_paused(root: Node, command: Dictionary) -> Dictionary:
 		return {"ok": false, "error": "目标实例不存在，可能已被释放"}
 	var paused := bool(command.get("paused", true))
 	if node is BehaviorTree:
-		(node as BehaviorTree).enabled = not paused
+		# 调试暂停只拦推进，不改 enabled，面板之外的行为保持一致。
+		(node as BehaviorTree).set_debug_paused(paused)
 		return {"ok": true, "paused": paused}
 	if node is StateMachine:
-		var machine := node as StateMachine
-		machine.set_process(not paused)
-		machine.set_physics_process(not paused)
+		(node as StateMachine).set_debug_paused(paused)
 		return {"ok": true, "paused": paused}
 	return {"ok": false, "error": "只有状态机与行为树支持暂停"}
 
@@ -586,7 +657,12 @@ static func _command_step(root: Node, command: Dictionary) -> Dictionary:
 		tree.run_once(delta)
 		return {"ok": true}
 	if node is StateMachine:
-		(node as StateMachine).advance(1.0 / 60.0)
+		var machine := node as StateMachine
+		# 单步要绕开暂停：先放行一次，再恢复原来的暂停状态。
+		var was_paused := machine.is_debug_paused()
+		machine.set_debug_paused(false)
+		machine.advance(1.0 / 60.0)
+		machine.set_debug_paused(was_paused)
 		return {"ok": true}
 	return {"ok": false, "error": "只有状态机与行为树支持单步"}
 
@@ -649,3 +725,38 @@ static func _convert_value(text: String, type: String) -> Variant:
 		"other":
 			return str_to_var(text)
 	return text
+
+
+static func _hit(node: Node, description: String) -> void:
+	# 暂停不依赖中枢：中枢可能还没挂上（例如自检环境），这里直接冻结。
+	_pause_node(node)
+	if _current == null or not is_instance_valid(_current):
+		return
+	_current._last_hit = description
+	_current.push_snapshot()
+
+
+static func _pause_node(node: Node) -> void:
+	# 只冻结状态机与行为树本身，游戏主循环照常运行。
+	var cursor: Node = node
+	while cursor != null:
+		if cursor is StateMachine:
+			(cursor as StateMachine).set_debug_paused(true)
+			return
+		if cursor is BehaviorTree:
+			(cursor as BehaviorTree).set_debug_paused(true)
+			return
+		cursor = cursor.get_parent()
+
+
+static func _matches(pattern: String, path: String) -> bool:
+	if pattern.is_empty():
+		return false
+	if pattern == path:
+		return true
+	# 支持前后通配，例如 "*Attack" 匹配任意以 Attack 结尾的路径。
+	if pattern.begins_with("*"):
+		return path.ends_with(pattern.substr(1))
+	if pattern.ends_with("*"):
+		return path.begins_with(pattern.substr(0, pattern.length() - 1))
+	return false

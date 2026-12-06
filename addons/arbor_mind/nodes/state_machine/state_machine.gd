@@ -63,6 +63,9 @@ var _pending: Array[Dictionary] = []
 ## 本次 [code]tick[/code] 内已执行的转移次数。
 var _transitions_this_frame: int = 0
 
+## 调试器暂停标记，为 true 时 [code]advance[/code] 直接返回。
+var _debug_paused: bool = false
+
 ## 上次激活的直接子状态，供 SHALLOW / DEEP 恢复。
 var _history: SMState = null
 
@@ -155,6 +158,8 @@ func stop() -> void:
 
 ## 执行一次逻辑帧：链式 [code]tick[/code]，随后执行排队中的转移。
 func advance(delta: float) -> void:
+	if _debug_paused:
+		return
 	_transitions_this_frame = 0
 	# 先 tick 再执行转移，本次 tick 看到的仍是转移前的状态。
 	_tick_chain(delta, true)
@@ -163,6 +168,8 @@ func advance(delta: float) -> void:
 
 ## 执行一次物理帧：链式 physics_tick，随后执行排队中的转移。
 func advance_physics(delta: float) -> void:
+	if _debug_paused:
+		return
 	_transitions_this_frame = 0
 	_tick_chain(delta, false)
 	_flush_pending()
@@ -257,6 +264,17 @@ func get_restore_chain() -> Array[SMState]:
 func clear_history() -> void:
 	_history = null
 	_history_chain.clear()
+
+
+## 设置调试暂停。[br]
+## 暂停只拦住 [code]advance[/code] / [code]advance_physics[/code]，不影响游戏主循环。
+func set_debug_paused(value: bool) -> void:
+	_debug_paused = value
+
+
+## 是否处于调试暂停。
+func is_debug_paused() -> bool:
+	return _debug_paused
 
 
 ## 是否已经收集到子状态。
@@ -499,6 +517,9 @@ func _switch_to(host: StateMachine, node: SMState, reason: StringName, payload: 
 			enter_from = old_branch[index]
 		entering.enter(enter_from, payload)
 	_record_history(new_branch)
+	# 断点检查放在信号之前：命中后状态机已被冻结，面板拿到的是暂停后的快照。
+	if ArborMindDebug.is_breaking():
+		ArborMindDebug.report_state_enter(new_branch[0])
 	state_changed.emit(previous, new_branch[0], reason)
 
 
