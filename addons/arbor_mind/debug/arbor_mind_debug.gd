@@ -30,6 +30,9 @@ const MAX_REJECTIONS: int = 50
 ## 时间线保留的事件条数。
 const MAX_EVENTS: int = 200
 
+## 时间线回放保留的帧数。
+const MAX_FRAMES: int = 64
+
 
 ## 距下一次推送的累计时间。
 var _accumulator: float = 0.0
@@ -60,6 +63,9 @@ static var _current: ArborMindDebug = null
 
 ## 最近一次命中的断点说明，随快照发给面板。
 var _last_hit: String = ""
+
+## 回放用的紧凑帧，环形保留最近 MAX_FRAMES 帧。
+var _frames: Array[Dictionary] = []
 
 ## 是否已经播报过“调试通道已连接”。[br]
 ## 只播报一次，避免每帧刷屏。
@@ -177,6 +183,8 @@ func push_snapshot() -> void:
 	snapshot["watches"] = _evaluate_watches(get_tree().root)
 	snapshot["breakpoints"] = _breakpoints.duplicate(true)
 	snapshot["last_hit"] = _last_hit
+	_record_frame(snapshot)
+	snapshot["frames"] = _frames.duplicate(true)
 	EngineDebugger.send_message(String(CAPTURE_NAME) + ":snapshot", [snapshot])
 
 
@@ -522,6 +530,7 @@ static func _bt_node(node: BTNode, running: BTNode) -> Dictionary:
 		"id": node.get_instance_id(),
 		"label": String(node.name),
 		"type": _type_name(node),
+		"path": _node_path(node),
 		"status": node.get_debug_status(),
 		"running": node == running,
 		"children": children,
@@ -760,3 +769,34 @@ static func _matches(pattern: String, path: String) -> bool:
 	if pattern.ends_with("*"):
 		return path.begins_with(pattern.substr(0, pattern.length() - 1))
 	return false
+
+
+func _record_frame(snapshot: Dictionary) -> void:
+	# 只留回放要用的最小信息：激活路径、运行节点与根状态。
+	var frame := {"time": Time.get_ticks_msec(), "machines": {}, "trees": {}}
+	for item in snapshot.get("instances", []):
+		var instance: Dictionary = item
+		var key := str(instance.get("id", 0))
+		if String(instance.get("kind", "")) == "machine":
+			frame["machines"][key] = String(instance.get("active_path", ""))
+			continue
+		var tree_data: Dictionary = instance.get("tree", {})
+		frame["trees"][key] = {
+			"status": int(instance.get("last_status", -1)),
+			"running": _running_path(tree_data),
+		}
+	if _frames.size() >= MAX_FRAMES:
+		_frames.remove_at(0)
+	_frames.append(frame)
+
+
+static func _running_path(node: Dictionary) -> String:
+	if node.is_empty():
+		return ""
+	if bool(node.get("running", false)):
+		return String(node.get("path", ""))
+	for child in node.get("children", []):
+		var found := _running_path(child)
+		if not found.is_empty():
+			return found
+	return ""

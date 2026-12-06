@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_check_panel()
 	_check_pause_step_eval()
 	_check_breakpoints()
+	_check_replay()
 	_check_debug_channel()
 	print("---- %d passed, %d failed ----" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -240,6 +241,41 @@ func _check_debug_channel() -> void:
 	_assert_true(bool(refresh.get("ok", false)), "立即刷新指令被接受")
 	_assert_equal(String(refresh.get("error", "")), "", "立即刷新不报错")
 
+
+func _check_replay() -> void:
+	var panel: Control = load("res://addons/arbor_mind/debug/arbor_mind_debug_panel.gd").new()
+	root.add_child(panel)
+	var snapshot := {
+		"version": 1,
+		"instances": [{
+			"id": 11,
+			"kind": "machine",
+			"name": "Replay",
+			"path": "/Replay",
+			"active_path": "/Replay/B",
+			"tree": {},
+			"board_id": 0,
+			"board": {},
+		}],
+		"problems": [],
+		"rejections": [],
+		"events": [],
+		"watches": {},
+		"breakpoints": [],
+		"last_hit": "",
+		"frames": [
+			{"time": 1, "machines": {"11": "/Replay/A"}, "trees": {}},
+			{"time": 2, "machines": {"11": "/Replay/B"}, "trees": {}},
+		],
+	}
+	panel.on_snapshot(snapshot)
+	panel.call("_on_replay_changed", 0.0)
+	var instance: Dictionary = panel.call("_replay_instance", snapshot["instances"][0])
+	_assert_equal(String(instance.get("active_path", "")), "/Replay/A", "回放：按帧还原激活路径")
+	panel.call("_on_replay_changed", 1.0)
+	instance = panel.call("_replay_instance", snapshot["instances"][0])
+	_assert_equal(String(instance.get("active_path", "")), "/Replay/B", "回放：拖到最右回到实时")
+	panel.queue_free()
 
 func _check_breakpoints() -> void:
 	ArborMindDebug.clear_breakpoints()

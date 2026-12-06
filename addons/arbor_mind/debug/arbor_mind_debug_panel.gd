@@ -119,6 +119,16 @@ var _break_label: Label = null
 ## 本地保存的断点列表，元素为 [code]{kind, target}[/code]。
 var _breakers: Array[Dictionary] = []
 
+## 时间线回放滑块与说明。
+var _replay_slider: HSlider = null
+
+## 回放状态说明。
+var _replay_label: Label = null
+
+## 当前回放帧索引。[br]
+## -1 表示实时。
+var _replay_index: int = -1
+
 ## 监视结果列表。
 var _watch_tree: Tree = null
 
@@ -196,6 +206,7 @@ func on_snapshot(payload: Dictionary) -> void:
 	_wait_warned = false
 	_refresh_instances()
 	_render()
+	_sync_replay_slider()
 	_disable_tree_translation()
 
 
@@ -551,6 +562,26 @@ func _build_ui() -> void:
 	_timeline.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	timeline_page.add_child(_timeline)
 
+	# 回放：拖到某一帧就按那一帧的激活状态着色，拖到最右回到实时。
+	var replay_row := HBoxContainer.new()
+	timeline_page.add_child(replay_row)
+
+	var replay_title := Label.new()
+	replay_title.text = "回放"
+	replay_row.add_child(replay_title)
+
+	_replay_slider = HSlider.new()
+	_replay_slider.min_value = 0.0
+	_replay_slider.max_value = 0.0
+	_replay_slider.step = 1.0
+	_replay_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_replay_slider.value_changed.connect(_on_replay_changed)
+	replay_row.add_child(_replay_slider)
+
+	_replay_label = Label.new()
+	_replay_label.text = "实时"
+	replay_row.add_child(_replay_label)
+
 	_status_label = Label.new()
 	_status_label.text = "等待游戏进程连接…"
 	add_child(_status_label)
@@ -595,6 +626,7 @@ func _render() -> void:
 		_render_compare()
 		return
 	var root := _structure.create_item()
+	instance = _replay_instance(instance)
 	var tree_data: Dictionary = instance.get("tree", {})
 	if String(instance.get("kind", "")) == "machine":
 		_render_machine(root, tree_data)
@@ -991,6 +1023,59 @@ func _on_unwatch_pressed() -> void:
 			"instance_id": int(instance.get("id", 0)),
 			"code": String(row.get("code", "")),
 		})
+
+
+func _on_replay_changed(value: float) -> void:
+	var frames: Array = _snapshot.get("frames", [])
+	if frames.size() <= 1:
+		_replay_index = -1
+		_replay_label.text = "实时"
+		return
+	var index := int(value)
+	# 拖到最右端表示回到实时，避免与“最后一帧”混淆。
+	if index >= frames.size() - 1:
+		_replay_index = -1
+		_replay_label.text = "实时"
+	else:
+		_replay_index = index
+		_replay_label.text = "回放 %d/%d" % [index + 1, frames.size()]
+	_render()
+
+
+func _replay_instance(instance: Variant) -> Variant:
+	if instance == null or _replay_index < 0:
+		return instance
+	var frames: Array = _snapshot.get("frames", [])
+	if _replay_index >= frames.size():
+		return instance
+	var frame: Dictionary = frames[_replay_index]
+	var copy: Dictionary = (instance as Dictionary).duplicate(true)
+	var key := str(copy.get("id", 0))
+	if String(copy.get("kind", "")) == "machine":
+		copy["active_path"] = String(frame.get("machines", {}).get(key, ""))
+		return copy
+	var info: Dictionary = frame.get("trees", {}).get(key, {})
+	copy["last_status"] = int(info.get("status", -1))
+	_apply_frame_running(copy.get("tree", {}), String(info.get("running", "")))
+	return copy
+
+
+func _apply_frame_running(node: Dictionary, running: String) -> void:
+	if node.is_empty():
+		return
+	node["running"] = not running.is_empty() and String(node.get("path", "")) == running
+	for child in node.get("children", []):
+		_apply_frame_running(child, running)
+
+
+func _sync_replay_slider() -> void:
+	if _replay_slider == null:
+		return
+	var frames: Array = _snapshot.get("frames", [])
+	_replay_slider.max_value = maxf(0.0, float(frames.size() - 1))
+	if _replay_index < 0:
+		_replay_slider.set_value_no_signal(_replay_slider.max_value)
+		_replay_label.text = "实时" if frames.size() > 1 else "等待帧"
 
 
 func _on_timeline_filter_changed(_text: String) -> void:
