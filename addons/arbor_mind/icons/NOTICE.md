@@ -58,3 +58,5 @@ beehave 没有状态机语义的图标，以下 4 个按同一套配色与圆角
 | `bt_while.svg` | 条件循环 |
 | `bt_timeout.svg` | 超时器 |
 | `bt_do_once.svg` | 只做一次 |
+| `bt_utility.svg` | 效用候选 |
+| `bt_utility_selector.svg` | 效用选择器 |

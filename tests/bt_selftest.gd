@@ -34,6 +34,7 @@ func _initialize() -> void:
 	_test_while()
 	_test_timeout()
 	_test_do_once()
+	_test_utility_selector()
 	print("通过 %d 项，失败 %d 项" % [_passed, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -342,6 +343,87 @@ func _test_do_once() -> void:
 	_expect("只做一次：重启后可再执行", action.runs == 2)
 
 
+func _test_utility_selector() -> void:
+	var tree := _new_tree()
+	var selector := BTUtilitySelector.new()
+	selector.score_interval = 0.0
+	selector.min_score = 0.05
+	selector.hysteresis = 0.1
+	var weak := ProbeUtility.new()
+	weak.value = 0.2
+	var weak_action := ProbeAction.new()
+	weak_action.finish_after = 100
+	weak.add_child(weak_action)
+	var strong := ProbeUtility.new()
+	strong.value = 0.9
+	var strong_action := ProbeAction.new()
+	strong_action.finish_after = 100
+	strong.add_child(strong_action)
+	selector.add_child(weak)
+	selector.add_child(strong)
+	tree.add_child(selector)
+	_attach(tree)
+	_tick(tree)
+	_expect("效用选择：选分数高的候选", selector.get_chosen_index() == 1)
+	_expect("效用选择：低分候选不执行", weak_action.runs == 0)
+	_expect("效用选择：高分候选被执行", strong_action.runs == 1)
+
+	weak.value = 0.95
+	strong.value = 0.2
+	_tick(tree)
+	_expect("效用选择：分数反转后切换", selector.get_chosen_index() == 0)
+	_expect("效用选择：旧候选被中断", strong_action.interrupts == 1)
+	_expect("效用选择：新候选开始执行", weak_action.runs == 1)
+
+	var stuck := _new_tree()
+	var picky := BTUtilitySelector.new()
+	picky.score_interval = 0.0
+	var barely := ProbeUtility.new()
+	barely.value = 0.2
+	var calm := ProbeUtility.new()
+	calm.value = 0.25
+	var calm_action := ProbeAction.new()
+	calm_action.finish_after = 100
+	calm.add_child(calm_action)
+	picky.add_child(barely)
+	picky.add_child(calm)
+	stuck.add_child(picky)
+	_attach(stuck)
+	_tick(stuck)
+	_tick(stuck)
+	_expect("效用选择：分差小于滞后时不切换", picky.get_chosen_index() == 1)
+
+	var idle := _new_tree()
+	var chooser := BTUtilitySelector.new()
+	chooser.score_interval = 0.0
+	chooser.min_score = 0.5
+	var quiet := ProbeUtility.new()
+	quiet.value = 0.1
+	var quiet_action := ProbeAction.new()
+	quiet.add_child(quiet_action)
+	chooser.add_child(quiet)
+	idle.add_child(chooser)
+	_attach(idle)
+	_tick(idle)
+	_expect("效用选择：全部低于门槛时失败", idle.get_last_status() == BTNode.Status.FAILURE)
+	_expect("效用选择：低于门槛不执行子节点", quiet_action.runs == 0)
+
+	var scored := _new_tree()
+	scored.get_blackboard().set_value("aggr", 0.4)
+	var expr := BTUtility.new()
+	expr.expression = 'blackboard.get_value("aggr", 0.0)'
+	expr.weight = 2.0
+	scored.add_child(expr)
+	_attach(scored)
+	# 无头环境下 _ready 不会同步触发，先 tick 一次让根节点把树绑定到子节点。
+	_tick(scored)
+	_expect("效用候选：表达式乘以权重", is_equal_approx(expr.score(), 0.8))
+
+	var broken := BTUtility.new()
+	broken.expression = "1 +"
+	_expect("效用候选：表达式错误时按 0 分", is_equal_approx(broken.score(), 0.0))
+
+
 func _new_tree() -> BehaviorTree:
 	var tree := BehaviorTree.new()
 	tree.tick_rate = 0.0
@@ -402,6 +484,15 @@ class ProbeCondition extends BTCondition:
 
 	func check() -> bool:
 		evaluations += 1
+		return value
+
+
+class ProbeUtility extends BTUtility:
+	## 代码打分时返回的分数。
+	var value: float = 0.0
+
+
+	func evaluate_score() -> float:
 		return value
 
 
