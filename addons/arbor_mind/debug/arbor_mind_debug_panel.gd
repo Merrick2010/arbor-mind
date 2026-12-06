@@ -313,6 +313,7 @@ func _build_ui() -> void:
 	_board.hide_root = true
 	# 吃掉右栏的富余高度：空白留在表格内部，操作行与监视表就不会被孤零零顶到下面。
 	_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_board.size_flags_stretch_ratio = 1.0
 	_board.item_selected.connect(_on_board_selected)
 	right.add_child(_board)
 
@@ -321,7 +322,9 @@ func _build_ui() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(0.0, 96.0)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.size_flags_vertical = Control.SIZE_FILL
+	# 面板变高时这块跟着长，直到把所有操作行露出来；面板变矮才退回内部滚动。
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_stretch_ratio = 1.0
 	right.add_child(scroll)
 
 	var controls := VBoxContainer.new()
