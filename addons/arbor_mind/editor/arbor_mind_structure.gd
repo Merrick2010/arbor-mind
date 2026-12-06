@@ -126,6 +126,9 @@ static func check_state_machine(machine: StateMachine) -> PackedStringArray:
 		warnings.append_array(check_guard(state))
 		if state is StateMachine and _flag(state, "auto_start"):
 			warnings.append("嵌套状态机 %s 不需要 auto_start，tick 由根状态机驱动。" % id)
+	var board: Variant = machine.get("blackboard")
+	if board is Blackboard:
+		warnings.append_array(check_blackboard(board as Blackboard))
 	if initial_count == 0:
 		warnings.append("没有标记 is_initial 的子状态，start() 无法启动。")
 	elif initial_count > 1:
@@ -141,6 +144,9 @@ static func check_behavior_tree(tree: BehaviorTree) -> PackedStringArray:
 		warnings.append("行为树需要一个根节点。")
 	elif roots > 1:
 		warnings.append("行为树只能有一个根节点，多余节点会被忽略。")
+	var board: Variant = tree.get("blackboard")
+	if board is Blackboard:
+		warnings.append_array(check_blackboard(board as Blackboard))
 	return warnings
 
 
@@ -169,6 +175,13 @@ static func check_decorator(decorator: BTDecorator) -> PackedStringArray:
 
 
 ## 检查条件表达式是否可解析。
+## 检查黑板声明表与现有数据是否一致。
+static func check_blackboard(board: Blackboard) -> PackedStringArray:
+	if board == null:
+		return PackedStringArray()
+	return board.validate()
+
+
 ## 检查状态上配置的进入守卫表达式能否解析。
 static func check_guard(state: SMState) -> PackedStringArray:
 	var warnings := PackedStringArray()

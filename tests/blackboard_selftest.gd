@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_test_duplicate()
 	_test_save_and_load()
 	_test_machine_share()
+	_test_schema()
 	print("通过 %d 项，失败 %d 项" % [_passed, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -131,6 +132,69 @@ func _test_machine_share() -> void:
 	_check(inner.get_blackboard() == board, "孙状态应拿到检查器指定的黑板")
 	_check(board.get_value("hp") == 5, "共享黑板里的数据应保持不变")
 	machine.queue_free()
+
+
+func _test_schema() -> void:
+	var board := Blackboard.new()
+	var hp_entry := BlackboardEntry.new()
+	hp_entry.key = "hp"
+	hp_entry.default_value = 10
+	board.entries.append(hp_entry)
+
+	_check(board.set_value("hp", 5), "符合声明的类型应写入成功")
+	_check(board.get_value("hp") == 5, "写入后应能读到新值")
+	_check(not board.set_value("hp", 1.5), "严格模式下类型不符应拒绝写入")
+	_check(board.get_value("hp") == 5, "拒绝写入后原值不变")
+	_check(board.set_value("hp", 9.0 * 0.0 + 3.0) == false, "浮点写入整数键应被拒绝")
+
+	board.strict = false
+	_check(board.set_value("hp", 2.5), "关闭严格模式后应允许写入")
+	_check(board.get_value("hp") == 2.5, "放宽后新值生效")
+
+	var loose := Blackboard.new()
+	_check(loose.set_value("anything", 1), "没有声明表时不校验类型")
+
+	var typed := Blackboard.new()
+	var count_entry := BlackboardEntry.new()
+	count_entry.key = "count"
+	count_entry.default_value = 1
+	typed.entries.append(count_entry)
+	typed.set_value("count", 3)
+	_check(typed.get_int("count") == 3, "get_int 应读到整数")
+	_check(typed.get_float("count") == 3.0, "get_float 应把整数转成浮点")
+	_check(typed.get_bool("count"), "get_bool 应把非零整数当成真")
+	_check(typed.get_int("missing", 7) == 7, "get_int 缺失时返回默认值")
+
+	var defaults := Blackboard.new()
+	var flag_entry := BlackboardEntry.new()
+	flag_entry.key = "flags/seen"
+	flag_entry.default_value = false
+	defaults.entries.append(flag_entry)
+	defaults.fill_defaults()
+	_check(defaults.has_value("flags/seen"), "fill_defaults 应补齐缺失的声明键")
+	_check(defaults.get_value("flags/seen") == false, "补齐的值应是声明的默认值")
+
+	var broken := Blackboard.new()
+	var first := BlackboardEntry.new()
+	first.key = "dup"
+	first.default_value = 0
+	var second := BlackboardEntry.new()
+	second.key = "dup"
+	second.default_value = 0
+	var unnamed := BlackboardEntry.new()
+	broken.entries.append(first)
+	broken.entries.append(second)
+	broken.entries.append(unnamed)
+	_check(broken.validate().size() >= 2, "validate 应报告重复键与空键名")
+
+	var mismatch := Blackboard.new()
+	var expect_int := BlackboardEntry.new()
+	expect_int.key = "hp"
+	expect_int.default_value = 1
+	mismatch.entries.append(expect_int)
+	mismatch.set_value("hp", 1)
+	mismatch.board_content["hp"] = "wrong"
+	_check(mismatch.validate().size() == 1, "validate 应报告现有值与声明类型不符")
 
 
 func _check(condition: bool, message: String) -> void:
