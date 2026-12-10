@@ -37,10 +37,11 @@ const EDGE_WIDTH: float = 2.0
 const NODE_COLOR := Color(0.16, 0.16, 0.18)
 
 
-## 描边层：在节点下面画直角折线。[br]
+## 带直角连线的画布。[br]
 ## 不用 [code]GraphEdit.connect_node[/code] 的内建连线，是因为它只能画直线或曲线，画不出直角。
-## 这里直接读 [code]GraphNode[/code] 的当前位置，缩放、平移、拖动都会在下一帧跟上。
-class EdgeLayer extends Control:
+## 连线画在画布自己的 [method _draw] 里：画布先画网格、再画连线，最后才画子节点，
+## 于是一条线始终压在节点下面。节点位置每帧都在变，由视图按需 [method queue_redraw]。
+class GraphCanvas extends GraphEdit:
 	## 要画的连线，元素是 [code][父节点, 子节点][/code]。
 	var links: Array = []
 
@@ -49,12 +50,6 @@ class EdgeLayer extends Control:
 
 	## 连线宽度，会随画布缩放。
 	var line_width: float = 2.0
-
-
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		# 节点是同级的子控件，z_index 为 0；压到 -1 让线画在节点下面。
-		z_index = -1
 
 
 	func _draw() -> void:
@@ -93,7 +88,7 @@ const COLOR_META := &"node_color"
 
 
 ## 承载节点与连线的画布。
-var _graph: GraphEdit = null
+var _graph: GraphCanvas = null
 
 ## 实例 ID 到 [code]GraphNode[/code] 的映射。
 var _nodes: Dictionary = {}
@@ -106,9 +101,6 @@ var _edges: PackedStringArray = PackedStringArray()
 
 ## 当前连线的原始数据，节点重建后据此重连描边层。
 var _edge_data: Array = []
-
-## 画连线的描边层，是 [code]_graph[/code] 的子控件。
-var _edge_layer: EdgeLayer = null
 
 ## 最近一次适配视图所用的实例标识。[br]
 ## 只在新实例出现时重新适配，避免周期性快照打断用户的缩放与平移。
@@ -178,9 +170,9 @@ func clear() -> void:
 	_sizes.clear()
 	_edges.clear()
 	_edge_data.clear()
-	if _edge_layer != null:
-		_edge_layer.links.clear()
-		_edge_layer.queue_redraw()
+	if _graph != null:
+		_graph.links.clear()
+		_graph.queue_redraw()
 	_fitted_for = 0
 
 
@@ -258,7 +250,7 @@ func _build_ui() -> void:
 	hint.clip_text = true
 	toolbar.add_child(hint)
 
-	_graph = GraphEdit.new()
+	_graph = GraphCanvas.new()
 	_graph.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_graph.show_grid = true
 	_graph.minimap_enabled = false
@@ -274,21 +266,18 @@ func _build_ui() -> void:
 	_graph.node_selected.connect(_on_graph_node_selected)
 	add_child(_graph)
 
-	_edge_layer = EdgeLayer.new()
-	_edge_layer.line_color = EDGE_COLOR
-	_edge_layer.line_width = EDGE_WIDTH
-	_graph.add_child(_edge_layer)
-	_edge_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_graph.line_color = EDGE_COLOR
+	_graph.line_width = EDGE_WIDTH
 
 
 ## 描边层每帧重绘：连线位置取决于节点的实时坐标，缩放、平移、拖动都会改它们。[br]
 ## 只在视图可见且有连线时重绘，切到别的标签页就不做无用功。
 func _process(_delta: float) -> void:
-	if _edge_layer == null or _edge_layer.links.is_empty():
+	if _graph == null or _graph.links.is_empty():
 		return
 	if not is_visible_in_tree():
 		return
-	_edge_layer.queue_redraw()
+	_graph.queue_redraw()
 
 
 ## 供布局回调：缺节点就建，返回该节点该占的尺寸。[br]
@@ -421,7 +410,7 @@ func _apply_edges(edges: Array) -> void:
 ## 按连线数据重建描边层的节点对，节点缺失的跳过。[br]
 ## 节点在 [method _apply_rows] 里可能被重建，因此那里也要再调一次。
 func _refresh_links() -> void:
-	if _edge_layer == null:
+	if _graph == null:
 		return
 	var links: Array = []
 	for edge in _edge_data:
@@ -430,8 +419,8 @@ func _refresh_links() -> void:
 		if not _nodes.has(from_id) or not _nodes.has(to_id):
 			continue
 		links.append([_nodes[from_id], _nodes[to_id]])
-	_edge_layer.links = links
-	_edge_layer.queue_redraw()
+	_graph.links = links
+	_graph.queue_redraw()
 
 
 ## 生成节点内容块的面板样式：只画左、右、下三条边，上边交给标题栏。[br]

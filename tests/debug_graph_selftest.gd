@@ -165,6 +165,12 @@ func _check_view() -> void:
 	view.render(_machine_tree())
 	_check("视图画出节点", view.get_node_count() == 3, "实际 %d" % view.get_node_count())
 	_check("视图画出连线", view.get_connection_count() == 2, "实际 %d" % view.get_connection_count())
+	var canvas: GraphEdit = view._graph
+	_check("连线真的挂到画布上", canvas.links.size() == 2, "实际 %d" % canvas.links.size())
+	_check(
+		"连线两头都是画布节点",
+		canvas.links[0][0] is GraphNode and canvas.links[0][1] is GraphNode
+	)
 	_check("视图记录坐标", view.get_node_position(3).x > 0.0, "x=%.1f" % view.get_node_position(3).x)
 	_check("视图记录尺寸", view.get_node_size(2).y > 0.0, "size=%s" % view.get_node_size(2))
 	var second := view.get_node_position(2)

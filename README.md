@@ -162,7 +162,7 @@ godot --headless --path . --script res://tests/bt_selftest.gd                 # 
 godot --headless --path . --script res://tests/debug_selftest.gd              # 调试数据层 73 项
 godot --headless --path . --script res://tests/blackboard_selftest.gd         # 黑板 39 项
 godot --headless --path . --script res://tests/editor_structure_selftest.gd   # 结构视图 38 项
-godot --headless --path . --script res://tests/debug_graph_selftest.gd        # 节点图 46 项
+godot --headless --path . --script res://tests/debug_graph_selftest.gd        # 节点图 48 项
 godot --headless --path . --script res://tests/debug_timeline_selftest.gd     # 时间线 11 项
 godot --headless --path . --script res://tests/debug_compare_selftest.gd      # 对比与类型化编辑 16 项
 ```
