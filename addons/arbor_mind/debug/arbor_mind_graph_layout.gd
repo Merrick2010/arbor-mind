@@ -7,7 +7,8 @@ extends RefCounted
 ## 节点图布局计算。
 ##
 ## 把快照里的树形结构换算成节点图坐标，供 [code]GraphEdit[/code] 直接摆放。[br]
-## 连线一律从左往右，因此层级沿水平方向展开，同层的兄弟节点上下排开。纯计算、不创建控件，
+## 连线一律从左往右，因此层级沿水平方向展开，同层的兄弟节点上下排开；同一列的节点等宽左对齐，
+## 连线按 [method route_points] 画成直角折线，分叉呈矩形而不是斜线。纯计算、不创建控件，
 ## 因此可以在无头环境里自检；传入 [code]measure[/code] 可换成真实控件尺寸。
 ##
 
@@ -30,6 +31,12 @@ const SIBLING_GAP: float = 20.0
 
 ## 每个字符占的估算宽度，用来按标签长度给节点定宽。
 const CHAR_WIDTH: float = 9.0
+
+## 直角折线拐点离父节点右边界的最小距离，节点被拖到重叠时也不至于画成一条竖线。
+const MIN_BUS_OFFSET: float = 12.0
+
+## 整张图左上角的留白，保证根节点不会贴着画布边缘。
+const START_MARGIN: float = 40.0
 
 ## 行为树状态码到中文名称的映射。
 const STATUS_NAMES: Dictionary = {
@@ -55,7 +62,7 @@ static func build(root: Dictionary, measure: Callable = Callable()) -> Dictionar
 	var layer_widths: Dictionary = {}
 	_collect_layers(root, 0, sizes, layer_widths)
 	var layer_x: Dictionary = {}
-	var cursor := 0.0
+	var cursor := START_MARGIN
 	var layers: Array = layer_widths.keys()
 	layers.sort()
 	for depth in layers:
@@ -63,7 +70,7 @@ static func build(root: Dictionary, measure: Callable = Callable()) -> Dictionar
 		cursor += float(layer_widths[depth]) + LAYER_GAP
 	var nodes: Array[Dictionary] = []
 	var edges: Array[Dictionary] = []
-	_place(root, 0.0, 0, sizes, extents, layer_x, layer_widths, nodes, edges)
+	_place(root, START_MARGIN, 0, sizes, extents, layer_x, layer_widths, nodes, edges)
 	return {"nodes": nodes, "edges": edges}
 
 
@@ -132,11 +139,11 @@ static func _place(
 	var height := float(extents[node_id])
 	var center := top + height * 0.5
 	var layer_width := float(layer_widths[depth])
-	var position := Vector2(
-		float(layer_x[depth]) + (layer_width - size.x) * 0.5,
-		center - size.y * 0.5
-	)
-	nodes.append(_make_row(node, size, position))
+	# 同一列的节点统一宽度并左对齐，列与列之间就只剩一条右边界、一条左边界，
+	# 父子连线画成直角折线时拐点也落在同一条竖线上，整张图呈矩形分叉。
+	var draw_size := Vector2(layer_width, size.y)
+	var position := Vector2(float(layer_x[depth]), center - size.y * 0.5)
+	nodes.append(_make_row(node, draw_size, position))
 	var children: Array = node.get("children", [])
 	if children.is_empty():
 		return
@@ -185,10 +192,28 @@ static func detail_text(node: Dictionary) -> String:
 
 
 ## 归出节点该用哪种高亮色。[br]
-## 状态机用 [code]active[/code]，行为树用 [code]running[/code]，其余是 [code]idle[/code]。
+## 状态机看 [code]active[/code]，行为树看 [code]status[/code]（0 成功、1 失败、2 运行中）。
 static func state_of(node: Dictionary) -> String:
 	if bool(node.get("active", false)):
 		return "active"
-	if bool(node.get("running", false)):
-		return "running"
+	match int(node.get("status", -1)):
+		0:
+			return "success"
+		1:
+			return "failure"
+		2:
+			return "running"
 	return "idle"
+
+
+## 把一条父子连线换成直角折线。[br]
+## 从父节点右侧中点出发，先水平走到拐点，再垂直对齐子节点，最后水平收到子节点左侧中点。
+## 拐点取在两点水平距离的中点，因此同列节点与父节点的连线共用一条竖线。
+static func route_points(start: Vector2, end: Vector2) -> PackedVector2Array:
+	var bus_x := start.x + maxf(MIN_BUS_OFFSET, (end.x - start.x) * 0.5)
+	return PackedVector2Array([
+		start,
+		Vector2(bus_x, start.y),
+		Vector2(bus_x, end.y),
+		end,
+	])

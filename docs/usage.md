@@ -1131,7 +1131,7 @@ godot --headless --path . --script res://tests/bt_selftest.gd                 # 
 godot --headless --path . --script res://tests/debug_selftest.gd              # 调试数据层 79 项
 godot --headless --path . --script res://tests/blackboard_selftest.gd         # 黑板 39 项
 godot --headless --path . --script res://tests/editor_structure_selftest.gd   # 结构视图 38 项
-godot --headless --path . --script res://tests/debug_graph_selftest.gd        # 节点图 31 项
+godot --headless --path . --script res://tests/debug_graph_selftest.gd        # 节点图 46 项
 godot --headless --path . --script res://tests/debug_timeline_selftest.gd     # 时间线 11 项
 godot --headless --path . --script res://tests/debug_compare_selftest.gd      # 对比与类型化编辑 16 项
 
@@ -1199,8 +1199,10 @@ godot --headless --path . --fixed-fps 60 --quit-after 400 res://demo/bt_demo/bt_
 「节点图」页把同一棵树画成 `GraphEdit` 节点图：
 
 - 每个节点一个框，标题是节点名，副标题是类型与状态（状态机标「激活 / 初始」，行为树标状态码）。
-- 连线表示父子关系，从左往右分层，父节点在垂直方向居中于它的子树。
-- 绿色边框是激活链，黄色边框是正在运行的节点，灰色是其余节点。
+- 连线表示父子关系，从左往右分层，父节点在垂直方向居中于它的子树；连线是直角折线，先水平出、
+  再竖直对齐、最后水平进，同一父节点的子节点共用一条竖线。
+- 同一列的节点等宽左对齐，分叉呈矩形，不会出现斜向的尖叉。
+- 绿色边框是激活链与执行成功的节点，黄色是正在运行的节点，红色是执行失败的节点，灰色是其余节点。
 - 点节点会把它的路径填进结构页的「目标」，与点结构树等效。
 - 「适配视图」缩放并滚动到能看见整棵树的位置。
 

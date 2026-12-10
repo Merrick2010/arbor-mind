@@ -5,7 +5,8 @@ extends VBoxContainer
 ##
 ## 节点图视图。
 ##
-## 用 [code]GraphEdit[/code] 把快照里的状态机或行为树画成节点图，激活路径与正在运行的节点分别着色。[br]
+## 用 [code]GraphEdit[/code] 把快照里的状态机或行为树画成节点图：激活链与成功为绿、运行中为黄、
+## 失败为红、其余为灰；父子连线画成直角折线，分叉呈矩形。[br]
 ## 只负责渲染与转发选中，取数由调试面板传入。快照每 100 毫秒来一次，因此节点是原地更新的，
 ## 不会每帧重建，否则用户的缩放与平移会被不断重置。
 ##
@@ -14,14 +15,60 @@ extends VBoxContainer
 ## 点中节点时发出，参数是节点在游戏进程里的实例 ID。
 signal node_selected(node_id: int)
 
-## 激活路径的高亮色。
+## 激活与成功的高亮色。
 const ACTIVE_COLOR := Color(0.35, 0.85, 0.45)
 
 ## 正在运行节点的高亮色。
 const RUNNING_COLOR := Color(1.0, 0.78, 0.25)
 
+## 失败节点的高亮色。
+const FAILURE_COLOR := Color(0.92, 0.4, 0.36)
+
 ## 普通节点的边框色。
 const IDLE_COLOR := Color(0.55, 0.55, 0.58)
+
+## 连线的颜色。
+const EDGE_COLOR := Color(0.55, 0.58, 0.62, 0.9)
+
+## 连线的基准宽度，随画布缩放等比放大。
+const EDGE_WIDTH: float = 2.0
+
+## 节点底色。
+const NODE_COLOR := Color(0.16, 0.16, 0.18)
+
+
+## 描边层：在节点下面画直角折线。[br]
+## 不用 [code]GraphEdit.connect_node[/code] 的内建连线，是因为它只能画直线或曲线，画不出直角。
+## 这里直接读 [code]GraphNode[/code] 的当前位置，缩放、平移、拖动都会在下一帧跟上。
+class EdgeLayer extends Control:
+	## 要画的连线，元素是 [code][父节点, 子节点][/code]。
+	var links: Array = []
+
+	## 连线颜色。
+	var line_color: Color = Color(0.55, 0.58, 0.62, 0.9)
+
+	## 连线宽度，会随画布缩放。
+	var line_width: float = 2.0
+
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# 节点是同级的子控件，z_index 为 0；压到 -1 让线画在节点下面。
+		z_index = -1
+
+
+	func _draw() -> void:
+		for link in links:
+			var from_node: GraphNode = link[0]
+			var to_node: GraphNode = link[1]
+			if not is_instance_valid(from_node) or not is_instance_valid(to_node):
+				continue
+			var from_rect := Rect2(from_node.position, from_node.size * from_node.scale)
+			var to_rect := Rect2(to_node.position, to_node.size * to_node.scale)
+			var start := Vector2(from_rect.end.x, from_rect.get_center().y)
+			var end := Vector2(to_rect.position.x, to_rect.get_center().y)
+			var points := ArborMindGraphLayout.route_points(start, end)
+			draw_polyline(points, line_color, maxf(1.0, line_width * from_node.scale.x))
 
 ## 画布节点名前缀，选中时据此还原实例 ID。
 const NAME_PREFIX := "n"
@@ -54,8 +101,14 @@ var _nodes: Dictionary = {}
 ## 实例 ID 到节点尺寸的映射，用来算适配视图的包围盒。
 var _sizes: Dictionary = {}
 
-## 当前画出的连线，形如 [code]"1-2"[/code]，用来判断要不要重建连线。
+## 当前画出的连线，形如 [code]"1-2"[/code]，用来判断连线集合是否变化。
 var _edges: PackedStringArray = PackedStringArray()
+
+## 当前连线的原始数据，节点重建后据此重连描边层。
+var _edge_data: Array = []
+
+## 画连线的描边层，是 [code]_graph[/code] 的子控件。
+var _edge_layer: EdgeLayer = null
 
 ## 最近一次适配视图所用的实例标识。[br]
 ## 只在新实例出现时重新适配，避免周期性快照打断用户的缩放与平移。
@@ -109,13 +162,14 @@ func _reflow() -> void:
 	var layout := ArborMindGraphLayout.build(_last_root, _measure_node)
 	_apply_rows(layout.get("nodes", []))
 	_apply_edges(layout.get("edges", []))
+	# 首次适配用的是估算尺寸，重排后尺寸会变，再适配一次才不会留边或溢出。
+	fit_view()
 
 
 ## 清空画布上的节点与连线。
 func clear() -> void:
 	if _graph == null:
 		return
-	_graph.clear_connections()
 	for child in _graph.get_children():
 		if child is GraphNode:
 			_graph.remove_child(child)
@@ -123,6 +177,10 @@ func clear() -> void:
 	_nodes.clear()
 	_sizes.clear()
 	_edges.clear()
+	_edge_data.clear()
+	if _edge_layer != null:
+		_edge_layer.links.clear()
+		_edge_layer.queue_redraw()
 	_fitted_for = 0
 
 
@@ -133,9 +191,7 @@ func get_node_count() -> int:
 
 ## 当前画出的连线数量。
 func get_connection_count() -> int:
-	if _graph == null:
-		return 0
-	return _graph.get_connection_list().size()
+	return _edges.size()
 
 
 ## 某个节点的画布坐标，用于自检。
@@ -174,7 +230,7 @@ func fit_view() -> void:
 		first = false
 	if bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
 		return
-	var viewport := size
+	var viewport := _graph.size
 	if viewport.x <= 80.0 or viewport.y <= 80.0:
 		return
 	var zoom := minf((viewport.x - 80.0) / bounds.size.x, (viewport.y - 80.0) / bounds.size.y)
@@ -196,7 +252,7 @@ func _build_ui() -> void:
 	toolbar.add_child(fit_button)
 
 	var hint := Label.new()
-	hint.text = "绿色是激活路径，黄色是正在运行的节点；滚轮缩放（最大 100%），拖动空白处平移"
+	hint.text = "绿色：激活或成功；黄色：运行中；红色：失败。滚轮缩放（最大 100%），拖动空白处平移"
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# 超长时截断而不是换行：换行会让这一页的最小高度随宽度暴涨。
 	hint.clip_text = true
@@ -217,6 +273,22 @@ func _build_ui() -> void:
 	_graph.connection_lines_curvature = 0.0
 	_graph.node_selected.connect(_on_graph_node_selected)
 	add_child(_graph)
+
+	_edge_layer = EdgeLayer.new()
+	_edge_layer.line_color = EDGE_COLOR
+	_edge_layer.line_width = EDGE_WIDTH
+	_graph.add_child(_edge_layer)
+	_edge_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+## 描边层每帧重绘：连线位置取决于节点的实时坐标，缩放、平移、拖动都会改它们。[br]
+## 只在视图可见且有连线时重绘，切到别的标签页就不做无用功。
+func _process(_delta: float) -> void:
+	if _edge_layer == null or _edge_layer.links.is_empty():
+		return
+	if not is_visible_in_tree():
+		return
+	_edge_layer.queue_redraw()
 
 
 ## 供布局回调：缺节点就建，返回该节点该占的尺寸。[br]
@@ -273,7 +345,15 @@ func _create_node(row: Dictionary) -> GraphNode:
 	var color := _color_for(ArborMindGraphLayout.state_of(row))
 	# 第一个子节点就是第一行，左边进、右边出，连线自然从左往右。
 	graph_node.set_slot(0, true, 0, color, true, 0, color)
+	# GraphNode 把标题与内容分成上下两块分别画底框，默认样式只有内容块有框线，
+	# 标题就像浮在框外。这里给两块各配一条边，拼起来正好是完整的一圈。
 	graph_node.add_theme_stylebox_override("panel", _panel_style(color))
+	graph_node.add_theme_stylebox_override(
+		"titlebar", _titlebar_style(color)
+	)
+	graph_node.add_theme_stylebox_override(
+		"titlebar_selected", _titlebar_style(color)
+	)
 	graph_node.set_meta(COLOR_META, ArborMindGraphLayout.state_of(row))
 	_graph.add_child(graph_node)
 	return graph_node
@@ -299,6 +379,10 @@ func _apply_rows(rows: Array) -> void:
 			var color := _color_for(state)
 			graph_node.set_meta(COLOR_META, state)
 			graph_node.add_theme_stylebox_override("panel", _panel_style(color))
+			graph_node.add_theme_stylebox_override("titlebar", _titlebar_style(color))
+			graph_node.add_theme_stylebox_override(
+				"titlebar_selected", _titlebar_style(color)
+			)
 			graph_node.set_slot(0, true, 0, color, true, 0, color)
 		var node_size: Vector2 = row.get("size", Vector2.ZERO)
 		if not graph_node.custom_minimum_size.is_equal_approx(node_size):
@@ -318,49 +402,85 @@ func _apply_rows(rows: Array) -> void:
 		stale.queue_free()
 		_nodes.erase(node_id)
 		_sizes.erase(node_id)
+	# 节点可能新建或删除过，描边层引用的节点要重新绑定。
+	_refresh_links()
 
 
-## 按需重建连线：节点集合或连线集合变化时才动，避免每个快照都清一遍。
+## 按需重建连线：连线集合变化时才动，避免每个快照都重接一遍。
 func _apply_edges(edges: Array) -> void:
 	var wanted := PackedStringArray()
 	for edge in edges:
 		wanted.append("%d-%d" % [int(edge.get("from", 0)), int(edge.get("to", 0))])
-		if not _nodes.has(int(edge.get("from", 0))) or not _nodes.has(int(edge.get("to", 0))):
-			continue
-	if wanted == _edges and _graph.get_connection_list().size() == wanted.size():
+	if wanted == _edges:
 		return
-	_graph.clear_connections()
 	_edges = wanted
-	for edge in edges:
+	_edge_data = edges.duplicate()
+	_refresh_links()
+
+
+## 按连线数据重建描边层的节点对，节点缺失的跳过。[br]
+## 节点在 [method _apply_rows] 里可能被重建，因此那里也要再调一次。
+func _refresh_links() -> void:
+	if _edge_layer == null:
+		return
+	var links: Array = []
+	for edge in _edge_data:
 		var from_id := int(edge.get("from", 0))
 		var to_id := int(edge.get("to", 0))
 		if not _nodes.has(from_id) or not _nodes.has(to_id):
 			continue
-		var from_node: GraphNode = _nodes[from_id]
-		var to_node: GraphNode = _nodes[to_id]
-		_graph.connect_node(from_node.name, 0, to_node.name, 0)
+		links.append([_nodes[from_id], _nodes[to_id]])
+	_edge_layer.links = links
+	_edge_layer.queue_redraw()
 
 
-## 生成节点面板样式：细边框、圆角与内容边距。
+## 生成节点内容块的面板样式：只画左、右、下三条边，上边交给标题栏。[br]
+## GraphNode 用面板样式的内容边距布置标题与子节点，这里必须留出来，
+## 否则标题会被顶到框外、内容区高度塌成 0。
 func _panel_style(color: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.16, 0.16, 0.18)
+	style.bg_color = NODE_COLOR
 	style.border_color = color
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(4)
-	# GraphNode 用面板样式的内容边距布置标题与子节点，这里必须留出来，
-	# 否则标题会被顶到框外、内容区高度塌成 0。
-	style.set_content_margin_all(PANEL_MARGIN)
+	style.border_width_left = 2
+	style.border_width_right = 2
+	style.border_width_bottom = 2
+	style.border_width_top = 0
+	style.corner_radius_bottom_left = 4
+	style.corner_radius_bottom_right = 4
+	style.content_margin_left = PANEL_MARGIN
+	style.content_margin_right = PANEL_MARGIN
+	style.content_margin_top = 0
+	style.content_margin_bottom = PANEL_MARGIN
 	return style
 
 
-## 按节点状态挑边框颜色。
+## 生成标题栏样式：只画上、左、右三条边，与内容块的框线拼成完整一圈。
+func _titlebar_style(color: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = NODE_COLOR
+	style.border_color = color
+	style.border_width_left = 2
+	style.border_width_right = 2
+	style.border_width_top = 2
+	style.border_width_bottom = 0
+	style.corner_radius_top_left = 4
+	style.corner_radius_top_right = 4
+	style.content_margin_left = PANEL_MARGIN
+	style.content_margin_right = PANEL_MARGIN
+	style.content_margin_top = 4
+	style.content_margin_bottom = 2
+	return style
+
+
+## 按节点状态挑边框颜色：激活与成功为绿，运行中为黄，失败为红，其余灰。
 func _color_for(state: String) -> Color:
 	match state:
-		"active":
+		"active", "success":
 			return ACTIVE_COLOR
 		"running":
 			return RUNNING_COLOR
+		"failure":
+			return FAILURE_COLOR
 	return IDLE_COLOR
 
 

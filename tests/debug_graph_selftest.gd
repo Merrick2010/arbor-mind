@@ -25,6 +25,8 @@ func _initialize() -> void:
 	_check_layout()
 	_check_layout_width()
 	_check_layout_measured()
+	_check_routes()
+	_check_states()
 	_check_view()
 	_check_problems()
 	_check_panel()
@@ -42,7 +44,11 @@ func _check_layout() -> void:
 	var root: Dictionary = nodes[0]
 	var first: Dictionary = nodes[1]
 	var second: Dictionary = nodes[2]
-	_check("根节点在最左列", is_zero_approx(root["position"].x), "x=%.1f" % root["position"].x)
+	_check(
+		"根节点在最左列",
+		is_equal_approx(root["position"].x, ArborMindGraphLayout.START_MARGIN),
+		"x=%.1f" % root["position"].x
+	)
 	var root_right: float = root["position"].x + root["size"].x
 	_check(
 		"子节点右移一列",
@@ -86,13 +92,21 @@ func _check_layout_measured() -> void:
 	var second: Dictionary = nodes[2]
 	_check(
 		"列宽按最宽节点算",
-		is_equal_approx(second["position"].x, 140.0 + ArborMindGraphLayout.LAYER_GAP),
+		is_equal_approx(
+			second["position"].x,
+			ArborMindGraphLayout.START_MARGIN + 140.0 + ArborMindGraphLayout.LAYER_GAP
+		),
 		"x=%.1f" % second["position"].x
 	)
 	_check(
-		"窄节点在列内居中",
-		is_equal_approx(first["position"].x, second["position"].x + 30.0),
-		"x=%.1f" % first["position"].x
+		"同列节点左对齐",
+		is_equal_approx(first["position"].x, second["position"].x),
+		"x=%.1f vs %.1f" % [first["position"].x, second["position"].x]
+	)
+	_check(
+		"同列节点等宽",
+		is_equal_approx(first["size"].x, second["size"].x),
+		"w=%.1f vs %.1f" % [first["size"].x, second["size"].x]
 	)
 	var first_bottom: float = first["position"].y + first["size"].y
 	var second_top: float = second["position"].y
@@ -108,6 +122,41 @@ func _check_layout_measured() -> void:
 		absf(root_center - span_center) < 0.5,
 		"%.1f vs %.1f" % [root_center, span_center]
 	)
+
+
+## 校验连线折线：四个点、首末贴合节点边界、中段竖直。
+func _check_routes() -> void:
+	var start := Vector2(100.0, 50.0)
+	var end := Vector2(300.0, 150.0)
+	var points := ArborMindGraphLayout.route_points(start, end)
+	_check("折线有四个点", points.size() == 4, "实际 %d" % points.size())
+	_check("折线从父节点右侧出发", points[0].is_equal_approx(start))
+	_check("折线收到子节点左侧", points[3].is_equal_approx(end))
+	var bus := start.x + (end.x - start.x) * 0.5
+	_check(
+		"折线中段竖直且落在两点中间",
+		is_equal_approx(points[1].x, bus) and is_equal_approx(points[2].x, bus),
+		"x=%.1f vs %.1f" % [points[1].x, bus]
+	)
+	_check(
+		"折线先横后竖再横",
+		is_equal_approx(points[1].y, start.y) and is_equal_approx(points[2].y, end.y)
+	)
+	var overlap := ArborMindGraphLayout.route_points(Vector2(100.0, 0.0), Vector2(90.0, 40.0))
+	_check(
+		"节点重叠时拐点保留偏移",
+		overlap[1].x >= 100.0 + ArborMindGraphLayout.MIN_BUS_OFFSET - 0.01,
+		"x=%.1f" % overlap[1].x
+	)
+
+
+## 校验节点配色状态：激活、成功、失败、运行中与未执行。
+func _check_states() -> void:
+	_check("激活走绿色状态", ArborMindGraphLayout.state_of({"active": true}) == "active")
+	_check("成功走绿色状态", ArborMindGraphLayout.state_of({"status": 0}) == "success")
+	_check("失败走红色状态", ArborMindGraphLayout.state_of({"status": 1}) == "failure")
+	_check("运行中走黄色状态", ArborMindGraphLayout.state_of({"status": 2}) == "running")
+	_check("未执行走灰色状态", ArborMindGraphLayout.state_of({"status": -1}) == "idle")
 
 
 ## 校验节点图视图：建节点、连线、清空与坐标。
@@ -128,6 +177,9 @@ func _check_view() -> void:
 	)
 	var detail := view.get_node_detail(2)
 	_check("节点有副标题文字", detail != "", "实际 %s" % detail)
+	_check("失败节点用红色", view._color_for("failure") == GRAPH_SCRIPT.FAILURE_COLOR)
+	_check("成功节点用绿色", view._color_for("success") == GRAPH_SCRIPT.ACTIVE_COLOR)
+	_check("运行中节点用黄色", view._color_for("running") == GRAPH_SCRIPT.RUNNING_COLOR)
 	view.render({})
 	_check("空数据清空画面", view.get_node_count() == 0, "实际 %d" % view.get_node_count())
 	view.free()
