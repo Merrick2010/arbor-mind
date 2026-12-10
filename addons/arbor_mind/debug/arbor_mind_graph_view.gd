@@ -58,12 +58,18 @@ class GraphCanvas extends GraphEdit:
 			var to_node: GraphNode = link[1]
 			if not is_instance_valid(from_node) or not is_instance_valid(to_node):
 				continue
-			var from_rect := Rect2(from_node.position, from_node.size * from_node.scale)
-			var to_rect := Rect2(to_node.position, to_node.size * to_node.scale)
-			var start := Vector2(from_rect.end.x, from_rect.get_center().y)
-			var end := Vector2(to_rect.position.x, to_rect.get_center().y)
+			# 用端口自身的坐标当端点，线才会正好落在圆点上；节点中垂线会偏半个标题栏。
+			var start: Vector2 = from_node.position
+			start += from_node.get_output_port_position(0) * from_node.scale
+			var end: Vector2 = to_node.position
+			end += to_node.get_input_port_position(0) * to_node.scale
 			var points := ArborMindGraphLayout.route_points(start, end)
-			draw_polyline(points, line_color, maxf(1.0, line_width * from_node.scale.x))
+			var from_color: Color = link[2]
+			var to_color: Color = link[3]
+			# 颜色从父节点过渡到子节点：中间两段各染一半，折线就有了渐变。
+			var middle := from_color.lerp(to_color, 0.5)
+			var colors := PackedColorArray([from_color, middle, middle, to_color])
+			draw_polyline_colors(points, colors, maxf(1.0, line_width * from_node.scale.x), true)
 
 ## 画布节点名前缀，选中时据此还原实例 ID。
 const NAME_PREFIX := "n"
@@ -99,8 +105,11 @@ var _sizes: Dictionary = {}
 ## 当前画出的连线，形如 [code]"1-2"[/code]，用来判断连线集合是否变化。
 var _edges: PackedStringArray = PackedStringArray()
 
-## 当前连线的原始数据，节点重建后据此重连描边层。
+## 当前连线的原始数据，节点重建后据此重连画布。
 var _edge_data: Array = []
+
+## 实例 ID 到节点边框颜色的映射，画连线渐变时取两头的颜色。
+var _node_colors: Dictionary = {}
 
 ## 最近一次适配视图所用的实例标识。[br]
 ## 只在新实例出现时重新适配，避免周期性快照打断用户的缩放与平移。
@@ -170,6 +179,7 @@ func clear() -> void:
 	_sizes.clear()
 	_edges.clear()
 	_edge_data.clear()
+	_node_colors.clear()
 	if _graph != null:
 		_graph.links.clear()
 		_graph.queue_redraw()
@@ -364,8 +374,9 @@ func _apply_rows(rows: Array) -> void:
 		if detail != null:
 			detail.text = String(row.get("detail", ""))
 		var state := String(row.get("state", "idle"))
+		var color := _color_for(state)
+		_node_colors[node_id] = color
 		if String(graph_node.get_meta(COLOR_META, "")) != state:
-			var color := _color_for(state)
 			graph_node.set_meta(COLOR_META, state)
 			graph_node.add_theme_stylebox_override("panel", _panel_style(color))
 			graph_node.add_theme_stylebox_override("titlebar", _titlebar_style(color))
@@ -407,7 +418,7 @@ func _apply_edges(edges: Array) -> void:
 	_refresh_links()
 
 
-## 按连线数据重建描边层的节点对，节点缺失的跳过。[br]
+## 按连线数据重建画布的节点对与两端颜色，节点缺失的跳过。[br]
 ## 节点在 [method _apply_rows] 里可能被重建，因此那里也要再调一次。
 func _refresh_links() -> void:
 	if _graph == null:
@@ -418,7 +429,9 @@ func _refresh_links() -> void:
 		var to_id := int(edge.get("to", 0))
 		if not _nodes.has(from_id) or not _nodes.has(to_id):
 			continue
-		links.append([_nodes[from_id], _nodes[to_id]])
+		var from_color: Color = _node_colors.get(from_id, IDLE_COLOR)
+		var to_color: Color = _node_colors.get(to_id, IDLE_COLOR)
+		links.append([_nodes[from_id], _nodes[to_id], from_color, to_color])
 	_graph.links = links
 	_graph.queue_redraw()
 

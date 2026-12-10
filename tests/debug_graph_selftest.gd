@@ -171,6 +171,11 @@ func _check_view() -> void:
 		"连线两头都是画布节点",
 		canvas.links[0][0] is GraphNode and canvas.links[0][1] is GraphNode
 	)
+	_check(
+		"连线带两端颜色",
+		canvas.links[0].size() == 4 and canvas.links[0][2] is Color,
+		"实际 %s" % str(canvas.links[0].size())
+	)
 	_check("视图记录坐标", view.get_node_position(3).x > 0.0, "x=%.1f" % view.get_node_position(3).x)
 	_check("视图记录尺寸", view.get_node_size(2).y > 0.0, "size=%s" % view.get_node_size(2))
 	var second := view.get_node_position(2)
