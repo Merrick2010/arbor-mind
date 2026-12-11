@@ -53,7 +53,7 @@ ArborMind 是 Godot 4 的分层状态机与行为树插件，能力全部由普�
 | 项目 | 要求 |
 | --- | --- |
 | Godot | 4.5 及以上（用到 `@abstract`） |
-| 开发与验证环境 | `4.8.rc1.official` |
+| 开发与验证环境 | `4.8.stable.official` |
 | 语言与依赖 | 仅 GDScript，无原生模块，无第三方依赖 |
 
 把整个 `addons/arbor_mind/` 复制到项目的 `res://addons/` 下，内部结构保持不变：
