@@ -49,7 +49,8 @@ const STATUS_NAMES: Dictionary = {
 
 ## 把快照里的树换算成节点与连线。[br]
 ## 返回 [code]{nodes, edges}[/code]，节点按先父后子的顺序排列。[br]
-## [param measure] 接收节点字典、返回 [code]Vector2[/code] 尺寸；不传则按标签长度估算。
+## [param measure] 需要传入形如 [code]func (node: Dictionary) -> Vector2[/code] 的函数。[br]
+## 示例参数名 [code]node[/code] 为布局节点字典，返回节点实测尺寸；不传则按标签长度估算。
 static func build(root: Dictionary, measure: Callable = Callable()) -> Dictionary:
 	if root.is_empty():
 		return {"nodes": [], "edges": []}

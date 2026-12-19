@@ -70,7 +70,8 @@ res://addons/arbor_mind/
 │   │   ├── decorators/        # 装饰基类与九种装饰器
 │   │   └── leaves/            # 动作与条件
 │   └── integration/           # BTState、BTSubStateMachine
-├── editor/                    # 检查器结构视图
+├── editor/                    # 检查器结构视图、配置检查、模板复制
+├── script_templates/          # 新建脚本模板（启用时复制到 res://script_templates/）
 ├── debug/                     # 调试中枢、调试器插件、面板、节点图
 └── resources/                 # Blackboard、BlackboardEntry
 ```
@@ -85,7 +86,7 @@ res://addons/arbor_mind/
 enabled=PackedStringArray("res://addons/arbor_mind/plugin.cfg")
 ```
 
-插件入口 `arbor_mind.gd` 注册调试器面板与检查器结构视图。状态机、行为树、黑板的运行时能力不依赖插件；不启用插件时它们照常工作，只是没有结构视图和调试标签页。
+插件入口 `arbor_mind.gd` 注册调试器面板与检查器结构视图，并把新建脚本模板复制到项目的 `res://script_templates/`（只补缺失文件，不覆盖已有文件，见 7.7）。状态机、行为树、黑板的运行时能力不依赖插件；不启用插件时它们照常工作，只是没有结构视图、调试标签页和脚本模板。
 
 确认加载成功：
 
@@ -101,7 +102,7 @@ godot --headless --path . --editor --quit --verbose 2>&1 | grep -i arbor
 godot --headless --path . --editor --quit
 ```
 
-仓库自带演示场景 `demo/hsm_demo.tscn`、`demo/bt_demo/bt_demo.tscn`，以及 `tests/` 下八个自检脚本（见 8.2）。
+仓库自带演示场景 `demo/hsm_demo.tscn`、`demo/bt_demo/bt_demo.tscn`，以及 `tests/` 下九个自检脚本（见 8.2）。
 
 ## 3. 黑板
 
@@ -1108,6 +1109,25 @@ Godot 4.4+ 给每个脚本生成 `*.gd.uid`，仓库里已有的都在版本管�
 [ext_resource type="Script" path="res://addons/arbor_mind/nodes/behave_tree/behavior_tree.gd" id="2_tree"]
 ```
 
+### 7.7 新建脚本模板
+
+插件为六个带可覆写成员的基类各带一份空模板，放在 `addons/arbor_mind/script_templates/<基类>/`：
+
+| 基类 | 模板文件 | 覆写的成员 |
+| --- | --- | --- |
+| `SMState` | `SMState/sm_state.gd` | `enter`、`exit`、`tick`、`handle_event` |
+| `BTNode` | `BTNode/bt_node.gd` | `tick`、`before_run`、`after_run`、`interrupt`、`restart` |
+| `BTAction` | `BTAction/bt_action.gd` | `tick` |
+| `BTCondition` | `BTCondition/bt_condition.gd` | `check` |
+| `BTDecorator` | `BTDecorator/bt_decorator.gd` | `tick` |
+| `BTComposite` | `BTComposite/bt_composite.gd` | `_stop_status`、`_completed_status` |
+
+启用插件时，这六份模板会被复制到项目根的 `res://script_templates/`。这是 Godot 新建脚本对话框默认读取的目录（项目设置 `editor/script/templates_search_path` 的默认值），按 `<模板目录>/<继承的类名>/<模板名>.gd` 的约定匹配。复制只补缺失文件：已经存在的同名文件不会被覆盖，想更新模板就先删掉旧副本再重新启用插件，或直接改 `res://script_templates/` 里的副本。`res://script_templates/` 是插件的生成物，建议列入 `.gitignore`（本仓库已忽略）。
+
+用法：在脚本编辑器选 **文件 → 新建脚本…**（或在文件系统面板右键目录 → 新建 → 脚本），把「继承自」写成基类名（例如 `SMState`），再在「模板」下拉里选对应模板（例如 `sm_state`）。Godot 不会对模板内容做变量替换，生成的脚本以 `@tool` 开头并直接 `extends SMState`，每个可覆写成员都带文档注释与空实现；改成自己的类名、补上字段与逻辑即可。`@tool` 保留着，编辑器里才有配置警告和结构视图。
+
+只需要为这六个基类建模板：`StateMachine`、`BehaviorTree` 与各个具体节点（`BTSequence`、`BTRepeat` 等）本身已经可以直接挂到场景里用。
+
 ## 8. 调试
 
 ### 8.1 打印状态变化
@@ -1134,6 +1154,7 @@ godot --headless --path . --script res://tests/editor_structure_selftest.gd   # 
 godot --headless --path . --script res://tests/debug_graph_selftest.gd        # 节点图 49 项
 godot --headless --path . --script res://tests/debug_timeline_selftest.gd     # 时间线 11 项
 godot --headless --path . --script res://tests/debug_compare_selftest.gd      # 对比与类型化编辑 16 项
+godot --headless --path . --script res://tests/templates_selftest.gd          # 模板 44 项
 
 # 跑演示场景 400 帧
 godot --headless --path . --fixed-fps 60 --quit-after 400 res://demo/hsm_demo.tscn
