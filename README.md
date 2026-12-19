@@ -197,7 +197,7 @@ addons/arbor_mind/
 
 demo/                          # 状态机演示、行为树演示
 tests/                         # 八套无头自检
-docs/usage.md                  # 完整使用文档
+usage.md                       # 完整使用文档
 ```
 
 ## 已知限制
@@ -209,7 +209,7 @@ docs/usage.md                  # 完整使用文档
 
 ## 文档
 
-- [使用文档](docs/usage.md)：安装与启用、黑板、状态机、行为树、组合方式、编辑器操作、运行时调试、API 速查
+- [使用文档](usage.md)：安装与启用、黑板、状态机、行为树、组合方式、编辑器操作、运行时调试、API 速查
 - [图标来源](addons/arbor_mind/icons/NOTICE.md)
 
 ## 致谢与许可
