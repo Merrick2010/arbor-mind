@@ -26,6 +26,7 @@ var _inspector: EditorInspectorPlugin = null
 
 
 func _enter_tree() -> void:
+	ArborMindTemplates.copy_missing()
 	_debugger = DEBUGGER_SCRIPT.new()
 	add_debugger_plugin(_debugger)
 	_inspector = INSPECTOR_SCRIPT.new()

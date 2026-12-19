@@ -2,3 +2,5 @@
 .godot/
 /android/
 Godot代码规范.md
+format.md
+/script_templates/
