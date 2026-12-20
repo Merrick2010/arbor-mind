@@ -10,10 +10,14 @@ extends EditorPlugin
 
 
 ## 调试通道插件脚本，随插件启用注册到编辑器。
-const DEBUGGER_SCRIPT := preload("res://addons/arbor_mind/debug/arbor_mind_debugger_plugin.gd")
+const ArborMindDebuggerPlugin := preload(
+	"res://addons/arbor_mind/debug/arbor_mind_debugger_plugin.gd"
+)
 
 ## 检查器结构视图插件脚本，随插件启用注册到编辑器。
-const INSPECTOR_SCRIPT := preload("res://addons/arbor_mind/editor/arbor_mind_inspector_plugin.gd")
+const ArborMindInspectorPlugin := preload(
+	"res://addons/arbor_mind/editor/arbor_mind_inspector_plugin.gd"
+)
 
 
 ## 调试通道实例。[br]
@@ -27,9 +31,9 @@ var _inspector: EditorInspectorPlugin = null
 
 func _enter_tree() -> void:
 	ArborMindTemplates.copy_missing()
-	_debugger = DEBUGGER_SCRIPT.new()
+	_debugger = ArborMindDebuggerPlugin.new()
 	add_debugger_plugin(_debugger)
-	_inspector = INSPECTOR_SCRIPT.new()
+	_inspector = ArborMindInspectorPlugin.new()
 	add_inspector_plugin(_inspector)
 
 

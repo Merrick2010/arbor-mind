@@ -9,7 +9,7 @@ extends SceneTree
 ##
 
 
-const PANEL_SCRIPT := preload("res://addons/arbor_mind/debug/arbor_mind_debug_panel.gd")
+const ArborMindDebugPanel := preload("res://addons/arbor_mind/debug/arbor_mind_debug_panel.gd")
 
 
 ## 断言总数。
@@ -54,7 +54,7 @@ func _check_watch() -> void:
 
 ## 校验面板：时间线页、过滤与监视列表。
 func _check_panel() -> void:
-	var panel = PANEL_SCRIPT.new()
+	var panel = ArborMindDebugPanel.new()
 	var tabs := panel.get_child(1) as TabContainer
 	_check("标签页数量", tabs.get_tab_count() == 5, "实际 %d" % tabs.get_tab_count())
 	_check("第五页是时间线", tabs.get_tab_title(4) == "时间线", tabs.get_tab_title(4))

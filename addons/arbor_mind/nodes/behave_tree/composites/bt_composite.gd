@@ -14,8 +14,8 @@ extends BTNode
 ##
 
 
-## 是否每帧从头重新评估；关闭时记住上一次的运行位置。[br]
-## 关闭时保留续跑位置。
+## 是否每帧从头重新评估。[br]
+## 关闭时记住上一次的运行位置。
 @export var reactive: bool = false
 
 

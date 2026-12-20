@@ -10,7 +10,9 @@ extends SceneTree
 
 
 ## 结构视图脚本。
-const VIEW_SCRIPT := preload("res://addons/arbor_mind/editor/arbor_mind_structure_view.gd")
+const ArborMindStructureView := preload(
+	"res://addons/arbor_mind/editor/arbor_mind_structure_view.gd"
+)
 
 
 var _passed := 0
@@ -123,7 +125,7 @@ func _test_behavior_warnings() -> void:
 func _test_view() -> void:
 	print("[5] 结构视图实例化")
 	var machine := _build_machine()
-	var view: VBoxContainer = VIEW_SCRIPT.new()
+	var view: VBoxContainer = ArborMindStructureView.new()
 	root.add_child(view)
 	view.setup(machine)
 	_check(view.get_child_count() == 3, "视图包含工具栏、结构树与问题区")

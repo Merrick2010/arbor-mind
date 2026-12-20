@@ -17,7 +17,8 @@ extends Resource
 
 
 ## 键的声明表，用来做类型校验与补默认值。[br]
-## 声明之后黑板会按 default_value 的类型校验写入，并给编辑器提供提示；留空表示不启用校验。
+## 声明之后黑板会按 [code]default_value[/code] 的类型校验写入，并给编辑器提供提示。[br]
+## 留空表示不启用校验。
 @export var entries: Array[BlackboardEntry] = []
 
 ## 严格模式：开启后类型不符或未声明的键会被拒绝写入。[br]
@@ -39,8 +40,9 @@ func _init(initial_content: Dictionary[String, Variant] = {}) -> void:
 	board_content = initial_content
 
 
-## 写入一个值并返回是否写入成功。[br]
-## 路径上缺失的层级会自动创建；严格模式下类型不符会被拒绝。
+## 写入一个值。[br]
+## 写入成功返回 [code]true[/code]，路径为空或被严格模式拒绝时返回 [code]false[/code]。[br]
+## 路径上缺失的层级会自动创建。
 func set_value(path: String, value: Variant) -> bool:
 	var keys := path.split("/", false)
 	if keys.is_empty():
@@ -203,7 +205,7 @@ func get_vector2(path: String, default_value: Vector2 = Vector2.ZERO) -> Vector2
 
 
 ## 按严格模式校验一次写入。[br]
-## 返回 false 表示这次写入应该被拒绝。
+## 返回 [code]false[/code] 表示这次写入应该被拒绝。
 func _check_write(path: String, value: Variant) -> bool:
 	var entry := find_entry(path)
 	if entry == null:

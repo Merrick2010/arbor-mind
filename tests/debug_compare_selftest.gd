@@ -9,7 +9,7 @@ extends SceneTree
 ##
 
 
-const PANEL_SCRIPT := preload("res://addons/arbor_mind/debug/arbor_mind_debug_panel.gd")
+const ArborMindDebugPanel := preload("res://addons/arbor_mind/debug/arbor_mind_debug_panel.gd")
 
 
 ## 断言总数。
@@ -28,7 +28,7 @@ func _initialize() -> void:
 
 ## 校验按类型切换控件与取值转换。
 func _check_typed_editor() -> void:
-	var panel = PANEL_SCRIPT.new()
+	var panel = ArborMindDebugPanel.new()
 	panel._board_type = "int"
 	panel._apply_value_to_editor(42)
 	_check("int 用数字框", panel._value_number.visible and not panel._value_edit.visible, "控件没切换")
@@ -52,7 +52,7 @@ func _check_typed_editor() -> void:
 
 ## 校验对比表的行数与列内容。
 func _check_compare() -> void:
-	var panel = PANEL_SCRIPT.new()
+	var panel = ArborMindDebugPanel.new()
 	var tabs := panel.get_child(1) as TabContainer
 	_check("标签页数量", tabs.get_tab_count() == 5, "实际 %d" % tabs.get_tab_count())
 	_check("第四页是对比", tabs.get_tab_title(3) == "对比", tabs.get_tab_title(3))

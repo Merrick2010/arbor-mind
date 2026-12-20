@@ -9,9 +9,6 @@ extends SceneTree
 ##
 
 
-## 模板复制工具。
-const TEMPLATES := preload("res://addons/arbor_mind/editor/arbor_mind_templates.gd")
-
 ## 插件内的模板源目录。
 const SOURCE_ROOT: String = "res://addons/arbor_mind/script_templates"
 
@@ -103,19 +100,19 @@ func _test_behaviors() -> void:
 func _test_copy() -> void:
 	print("[4] 模板复制")
 	_remove_dir(TEMP_ROOT)
-	var copied: int = TEMPLATES.copy_missing(SOURCE_ROOT, TEMP_ROOT)
+	var copied: int = ArborMindTemplates.copy_missing(SOURCE_ROOT, TEMP_ROOT)
 	_check(copied == 6, "首次复制 6 份，实际 %d" % copied)
 	for base_type in TEMPLATE_PATHS:
 		var copied_path: String = "%s/%s" % [TEMP_ROOT, TEMPLATE_PATHS[base_type]]
 		_check(FileAccess.file_exists(copied_path), "目标目录生成 %s" % base_type)
-	_check(TEMPLATES.copy_missing(SOURCE_ROOT, TEMP_ROOT) == 0, "再次复制不重复写入")
+	_check(ArborMindTemplates.copy_missing(SOURCE_ROOT, TEMP_ROOT) == 0, "再次复制不重复写入")
 	var edited_path: String = "%s/%s" % [TEMP_ROOT, TEMPLATE_PATHS["BTNode"]]
 	var file := FileAccess.open(edited_path, FileAccess.WRITE)
 	file.store_string("edited\n")
 	file.close()
-	TEMPLATES.copy_missing(SOURCE_ROOT, TEMP_ROOT)
+	ArborMindTemplates.copy_missing(SOURCE_ROOT, TEMP_ROOT)
 	_check(FileAccess.get_file_as_string(edited_path) == "edited\n", "同名文件已存在时不覆盖")
-	_check(TEMPLATES.copy_missing("res://does_not_exist", TEMP_ROOT) == 0, "源目录不存在时返回 0")
+	_check(ArborMindTemplates.copy_missing("res://does_not_exist", TEMP_ROOT) == 0, "源目录不存在时返回 0")
 	_remove_dir(TEMP_ROOT)
 
 
@@ -144,7 +141,8 @@ func _matches_base(base_type: String, instance: Node) -> bool:
 	return false
 
 
-## 删除自检用的临时目录；目录不存在时直接返回。
+## 删除自检用的临时目录。[br]
+## 目录不存在时直接返回。
 func _remove_dir(path: String) -> void:
 	var abs_path := ProjectSettings.globalize_path(path)
 	if not DirAccess.dir_exists_absolute(abs_path):

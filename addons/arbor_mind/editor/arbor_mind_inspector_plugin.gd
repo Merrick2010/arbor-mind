@@ -10,7 +10,9 @@ extends EditorInspectorPlugin
 
 
 ## 结构视图脚本。
-const VIEW_SCRIPT := preload("res://addons/arbor_mind/editor/arbor_mind_structure_view.gd")
+const ArborMindStructureView := preload(
+	"res://addons/arbor_mind/editor/arbor_mind_structure_view.gd"
+)
 
 
 ## 决定当前对象是否追加结构视图。
@@ -20,7 +22,7 @@ func _can_handle(object: Object) -> bool:
 
 ## 在属性列表之前插入结构视图。
 func _parse_begin(object: Object) -> void:
-	var view := VIEW_SCRIPT.new()
+	var view := ArborMindStructureView.new()
 	view.setup(object as Node)
 	view.node_selected.connect(_on_node_selected)
 	add_custom_control(view)

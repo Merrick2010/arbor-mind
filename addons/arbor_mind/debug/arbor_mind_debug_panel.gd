@@ -25,7 +25,7 @@ const ACTIVE_COLOR := Color(0.35, 0.85, 0.45)
 const RUNNING_COLOR := Color(1.0, 0.78, 0.25)
 
 ## 节点图视图脚本。
-const GRAPH_SCRIPT := preload("res://addons/arbor_mind/debug/arbor_mind_graph_view.gd")
+const ArborMindGraphView := preload("res://addons/arbor_mind/debug/arbor_mind_graph_view.gd")
 
 
 ## 该面板所属的调试会话，用来把指令送回游戏进程。
@@ -518,7 +518,7 @@ func _build_ui() -> void:
 	controls.move_child(_watch_tree, 0)
 	controls.move_child(watch_row, 0)
 
-	_graph_view = GRAPH_SCRIPT.new()
+	_graph_view = ArborMindGraphView.new()
 	_graph_view.name = "节点图"
 	_graph_view.node_selected.connect(_on_graph_node_selected)
 	_tabs.add_child(_graph_view)
@@ -988,7 +988,8 @@ func _current_instance() -> Variant:
 	return instances[_instance_index]
 
 
-## 把指令发给游戏进程；会话未连接时写状态栏。
+## 把指令发给游戏进程。[br]
+## 会话未连接时写状态栏。
 func _send(command: Dictionary) -> void:
 	if session == null or not session.is_active():
 		_status_label.text = "游戏进程未连接"

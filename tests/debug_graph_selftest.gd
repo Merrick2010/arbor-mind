@@ -9,9 +9,9 @@ extends SceneTree
 ##
 
 
-const PANEL_SCRIPT := preload("res://addons/arbor_mind/debug/arbor_mind_debug_panel.gd")
+const ArborMindDebugPanel := preload("res://addons/arbor_mind/debug/arbor_mind_debug_panel.gd")
 
-const GRAPH_SCRIPT := preload("res://addons/arbor_mind/debug/arbor_mind_graph_view.gd")
+const ArborMindGraphView := preload("res://addons/arbor_mind/debug/arbor_mind_graph_view.gd")
 
 
 ## 断言总数。
@@ -161,7 +161,7 @@ func _check_states() -> void:
 
 ## 校验节点图视图：建节点、连线、清空与坐标。
 func _check_view() -> void:
-	var view = GRAPH_SCRIPT.new()
+	var view = ArborMindGraphView.new()
 	view.render(_machine_tree())
 	_check("视图画出节点", view.get_node_count() == 3, "实际 %d" % view.get_node_count())
 	_check("视图画出连线", view.get_connection_count() == 2, "实际 %d" % view.get_connection_count())
@@ -188,9 +188,9 @@ func _check_view() -> void:
 	)
 	var detail := view.get_node_detail(2)
 	_check("节点有副标题文字", detail != "", "实际 %s" % detail)
-	_check("失败节点用红色", view._color_for("failure") == GRAPH_SCRIPT.FAILURE_COLOR)
-	_check("成功节点用绿色", view._color_for("success") == GRAPH_SCRIPT.ACTIVE_COLOR)
-	_check("运行中节点用黄色", view._color_for("running") == GRAPH_SCRIPT.RUNNING_COLOR)
+	_check("失败节点用红色", view._color_for("failure") == ArborMindGraphView.FAILURE_COLOR)
+	_check("成功节点用绿色", view._color_for("success") == ArborMindGraphView.ACTIVE_COLOR)
+	_check("运行中节点用黄色", view._color_for("running") == ArborMindGraphView.RUNNING_COLOR)
 	view.render({})
 	_check("空数据清空画面", view.get_node_count() == 0, "实际 %d" % view.get_node_count())
 	view.free()
@@ -217,7 +217,7 @@ func _check_problems() -> void:
 
 ## 校验面板：三个标签页、问题列表行数与图选中回填。
 func _check_panel() -> void:
-	var panel = PANEL_SCRIPT.new()
+	var panel = ArborMindDebugPanel.new()
 	var tabs := panel.get_child(1) as TabContainer
 	_check("面板有标签页容器", tabs != null, "第二个子节点不是 TabContainer")
 	if tabs != null:

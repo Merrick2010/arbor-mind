@@ -330,7 +330,8 @@ func _on_rejected(target: StringName, message: String) -> void:
 		_rejections.remove_at(0)
 
 
-## 节点在场景树里的路径；尚未入树时退回节点名。
+## 节点在场景树里的路径。[br]
+## 尚未入树时退回节点名。
 static func _node_path(node: Node) -> String:
 	if node.is_inside_tree():
 		return String(node.get_path())

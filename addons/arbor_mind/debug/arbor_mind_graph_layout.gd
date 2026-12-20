@@ -7,17 +7,19 @@ extends RefCounted
 ## 节点图布局计算。
 ##
 ## 把快照里的树形结构换算成节点图坐标，供 [code]GraphEdit[/code] 直接摆放。[br]
-## 连线一律从左往右，因此层级沿水平方向展开，同层的兄弟节点上下排开；同一列的节点等宽左对齐，
-## 连线按 [method route_points] 画成直角折线，分叉呈矩形而不是斜线。纯计算、不创建控件，
-## 因此可以在无头环境里自检；传入 [code]measure[/code] 可换成真实控件尺寸。
+## 连线一律从左往右，因此层级沿水平方向展开。[br]
+## 同层的兄弟节点上下排开，同一列的节点等宽、左对齐。[br]
+## 连线按 [method route_points] 画成直角折线，分叉呈矩形而不是斜线。[br]
+## 纯计算、不创建控件，因此可以在无头环境里自检。[br]
+## 传入 [code]measure[/code] 可换成真实控件尺寸。
 ##
 
 
 ## 节点最小宽度，单位像素。
 const NODE_WIDTH_MIN: float = 120.0
 
-## 节点最大宽度，单位像素；标签过长时按此截断。[br]
-## 标签过长时不再加宽，避免整张图被一个名字撑开。
+## 节点最大宽度，单位像素。[br]
+## 标签过长时按此截断，不再加宽，避免整张图被一个名字撑开。
 const NODE_WIDTH_MAX: float = 260.0
 
 ## 没有真实尺寸时使用的节点高度。
@@ -50,7 +52,8 @@ const STATUS_NAMES: Dictionary = {
 ## 把快照里的树换算成节点与连线。[br]
 ## 返回 [code]{nodes, edges}[/code]，节点按先父后子的顺序排列。[br]
 ## [param measure] 需要传入形如 [code]func (node: Dictionary) -> Vector2[/code] 的函数。[br]
-## 示例参数名 [code]node[/code] 为布局节点字典，返回节点实测尺寸；不传则按标签长度估算。
+## 示例参数名 [code]node[/code] 为布局节点字典，返回节点实测尺寸。[br]
+## 不传时按标签长度估算。
 static func build(root: Dictionary, measure: Callable = Callable()) -> Dictionary:
 	if root.is_empty():
 		return {"nodes": [], "edges": []}

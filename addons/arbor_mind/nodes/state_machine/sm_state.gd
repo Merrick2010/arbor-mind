@@ -131,8 +131,8 @@ func physics_tick(_delta: float) -> void:
 	pass
 
 
-## 处理事件并返回是否已消费。[br]
-## 未消费的事件会继续向父状态冒泡。
+## 处理事件。[br]
+## 消费了事件返回 [code]true[/code]，未消费返回 [code]false[/code] 并继续向父状态冒泡。
 func handle_event(_event: StringName, _payload: Variant) -> bool:
 	return false
 

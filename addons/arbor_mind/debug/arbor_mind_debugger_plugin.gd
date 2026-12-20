@@ -11,7 +11,7 @@ extends EditorDebuggerPlugin
 
 ## 面板脚本，用来实例化唯一的调试面板。[br]
 ## 面板只在编辑器里存在，因此不注册为全局类。
-const PANEL_SCRIPT := preload("res://addons/arbor_mind/debug/arbor_mind_debug_panel.gd")
+const ArborMindDebugPanel := preload("res://addons/arbor_mind/debug/arbor_mind_debug_panel.gd")
 
 
 ## 唯一的调试面板，跨会话复用，避免标签页重复或消失。[br]
@@ -29,7 +29,7 @@ func _setup_session(session_id: int) -> void:
 	if session == null:
 		return
 	if _panel == null or not is_instance_valid(_panel):
-		_panel = PANEL_SCRIPT.new()
+		_panel = ArborMindDebugPanel.new()
 		_panel.name = "ArborMind"
 	_panel.session = session
 	# 面板可能还挂在上一轮会话的标签容器里，先摘下来再加进新会话，

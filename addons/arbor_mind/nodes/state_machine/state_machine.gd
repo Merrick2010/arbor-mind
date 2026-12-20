@@ -22,8 +22,7 @@ signal transition_rejected(target: StringName, message: String)
 
 
 ## 历史状态模式。[br]
-## NONE 每次进入都回到 is_initial；SHALLOW 记住上次的直接子状态；[br]
-## DEEP 记住上次的整条激活链。
+## 决定重新进入状态机时恢复到哪个子状态。
 enum HistoryMode {
 	NONE, ## 不记忆历史，进入时回到初始子状态。
 	SHALLOW, ## 只记住最近一次激活的直接子状态。
@@ -50,7 +49,8 @@ enum HistoryMode {
 @export var history_mode: HistoryMode = HistoryMode.NONE
 
 ## 并行模式：所有直接子状态都是同时激活的区域。[br]
-## 区域之间互不干扰，事件会广播给每个区域；并行机忽略 history_mode。
+## 区域之间互不干扰，事件会广播给每个区域。[br]
+## 并行机忽略 [member history_mode]。
 @export var parallel: bool = false
 
 
@@ -224,7 +224,8 @@ func get_active_states() -> Array[SMState]:
 
 
 ## 返回当前激活路径最末端的叶子状态。[br]
-## 未启动时为 null；并行机返回第一个区域的叶子。
+## 未启动时为 null。[br]
+## 并行机返回第一个区域的叶子。
 func get_active_leaf() -> SMState:
 	var root := get_active_state()
 	if root == null:
@@ -233,7 +234,8 @@ func get_active_leaf() -> SMState:
 
 
 ## 返回当前激活叶子的逻辑路径。[br]
-## 未启动时返回空字符串；并行机用 [code]|[/code] 连接各区域的叶子路径。
+## 未启动时返回空字符串。[br]
+## 并行机用 [code]|[/code] 连接各区域的叶子路径。
 func get_active_path() -> String:
 	if parallel:
 		var parts := PackedStringArray()
@@ -342,7 +344,8 @@ func is_in(path: StringName) -> bool:
 	return false
 
 
-## 自下而上分发事件，任一状态消费即停止，并返回是否被消费。
+## 自下而上分发事件，任一状态消费即停止。[br]
+## 被某个状态消费时返回 [code]true[/code]，没有状态消费时返回 [code]false[/code]。
 func send_event(event: StringName, payload: Variant = null) -> bool:
 	# 从叶子往根冒泡，第一个消费事件的状态终止传播。
 	var chain := _active_chain(self)
@@ -739,7 +742,8 @@ func _chain_from(state: SMState) -> Array[SMState]:
 	return chain
 
 
-## 取某个状态下方的激活叶子；并行机取第一个区域。
+## 取某个状态下方的激活叶子。[br]
+## 并行机取第一个区域。
 func _leaf_of(state: SMState) -> SMState:
 	var cursor: SMState = state
 	while cursor is StateMachine:

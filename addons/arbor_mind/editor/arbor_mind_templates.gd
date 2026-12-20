@@ -19,7 +19,8 @@ const TARGET_ROOT: String = "res://script_templates"
 
 
 ## 把 [param source_root] 下缺失的模板复制到 [param target_root]，返回新复制的文件数。[br]
-## 按基类名分子目录，只复制 .gd 文件；同名文件已存在时不覆盖。
+## 按基类名分子目录，只复制 .gd 文件。[br]
+## 同名文件已存在时不覆盖。
 static func copy_missing(
 	source_root: String = SOURCE_ROOT,
 	target_root: String = TARGET_ROOT
