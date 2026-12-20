@@ -41,7 +41,7 @@ const MIN_BUS_OFFSET: float = 12.0
 const START_MARGIN: float = 40.0
 
 ## 行为树状态码到中文名称的映射。
-const STATUS_NAMES: Dictionary = {
+const STATUS_NAMES: Dictionary[int, String] = {
 	-1: "未执行",
 	0: "成功",
 	1: "失败",
@@ -54,20 +54,24 @@ const STATUS_NAMES: Dictionary = {
 ## [param measure] 需要传入形如 [code]func (node: Dictionary) -> Vector2[/code] 的函数。[br]
 ## 示例参数名 [code]node[/code] 为布局节点字典，返回节点实测尺寸。[br]
 ## 不传时按标签长度估算。
-static func build(root: Dictionary, measure: Callable = Callable()) -> Dictionary:
+static func build(
+	root: Dictionary[String, Variant],
+	measure: Callable = Callable()
+) -> Dictionary[String, Variant]:
 	if root.is_empty():
 		return {"nodes": [], "edges": []}
-	var sizes: Dictionary = {}
+	var sizes: Dictionary[int, Vector2] = {}
 	_collect_sizes(root, measure, sizes)
 	# 每棵子树占的高度：自下而上算，父节点再按子树高度垂直居中。
-	var extents: Dictionary = {}
+	var extents: Dictionary[int, float] = {}
 	_extent(root, sizes, extents)
 	# 每层取最宽的节点定列宽，避免长节点压到下一列。
-	var layer_widths: Dictionary = {}
+	var layer_widths: Dictionary[int, float] = {}
 	_collect_layers(root, 0, sizes, layer_widths)
-	var layer_x: Dictionary = {}
+	var layer_x: Dictionary[int, float] = {}
 	var cursor := START_MARGIN
-	var layers: Array = layer_widths.keys()
+	var layers: Array[int] = []
+	layers.assign(layer_widths.keys())
 	layers.sort()
 	for depth in layers:
 		layer_x[depth] = cursor
@@ -80,29 +84,40 @@ static func build(root: Dictionary, measure: Callable = Callable()) -> Dictionar
 
 ## 按标签长度估算节点尺寸。[br]
 ## 真实渲染时由调用方传入实测尺寸，这里只用于自检与兜底。
-static func node_size(node: Dictionary) -> Vector2:
+static func node_size(node: Dictionary[String, Variant]) -> Vector2:
 	var label := String(node.get("label", ""))
 	var width := clampf(float(label.length()) * CHAR_WIDTH + 28.0, NODE_WIDTH_MIN, NODE_WIDTH_MAX)
 	return Vector2(width, NODE_HEIGHT)
 
 
 ## 收集每个节点的尺寸。
-static func _collect_sizes(node: Dictionary, measure: Callable, sizes: Dictionary) -> void:
+static func _collect_sizes(
+	node: Dictionary[String, Variant],
+	measure: Callable,
+	sizes: Dictionary[int, Vector2]
+) -> void:
 	var size: Vector2 = node_size(node)
 	if measure.is_valid():
 		var measured: Variant = measure.call(node)
 		if measured is Vector2:
 			size = measured
 	sizes[int(node.get("id", 0))] = size
-	for child in node.get("children", []):
+	var children: Array[Dictionary] = []
+	children.assign(node.get("children", []))
+	for child in children:
 		_collect_sizes(child, measure, sizes)
 
 
 ## 自下而上算每棵子树占的高度，写入 [param extents] 并返回该子树高度。
-static func _extent(node: Dictionary, sizes: Dictionary, extents: Dictionary) -> float:
+static func _extent(
+	node: Dictionary[String, Variant],
+	sizes: Dictionary[int, Vector2],
+	extents: Dictionary[int, float]
+) -> float:
 	var node_id := int(node.get("id", 0))
 	var own: float = (sizes[node_id] as Vector2).y
-	var children: Array = node.get("children", [])
+	var children: Array[Dictionary] = []
+	children.assign(node.get("children", []))
 	var total := 0.0
 	for index in children.size():
 		total += _extent(children[index], sizes, extents)
@@ -115,26 +130,28 @@ static func _extent(node: Dictionary, sizes: Dictionary, extents: Dictionary) ->
 
 ## 收集每一层里最宽的节点宽度。
 static func _collect_layers(
-	node: Dictionary,
+	node: Dictionary[String, Variant],
 	depth: int,
-	sizes: Dictionary,
-	layer_widths: Dictionary
+	sizes: Dictionary[int, Vector2],
+	layer_widths: Dictionary[int, float]
 ) -> void:
 	var width: float = (sizes[int(node.get("id", 0))] as Vector2).x
 	layer_widths[depth] = maxf(float(layer_widths.get(depth, 0.0)), width)
-	for child in node.get("children", []):
+	var children: Array[Dictionary] = []
+	children.assign(node.get("children", []))
+	for child in children:
 		_collect_layers(child, depth + 1, sizes, layer_widths)
 
 
 ## 摆放一棵子树：父节点在列内居中，子节点在子树高度内上下排开。
 static func _place(
-	node: Dictionary,
+	node: Dictionary[String, Variant],
 	top: float,
 	depth: int,
-	sizes: Dictionary,
-	extents: Dictionary,
-	layer_x: Dictionary,
-	layer_widths: Dictionary,
+	sizes: Dictionary[int, Vector2],
+	extents: Dictionary[int, float],
+	layer_x: Dictionary[int, float],
+	layer_widths: Dictionary[int, float],
 	nodes: Array[Dictionary],
 	edges: Array[Dictionary]
 ) -> void:
@@ -148,7 +165,8 @@ static func _place(
 	var draw_size := Vector2(layer_width, size.y)
 	var position := Vector2(float(layer_x[depth]), center - size.y * 0.5)
 	nodes.append(_make_row(node, draw_size, position))
-	var children: Array = node.get("children", [])
+	var children: Array[Dictionary] = []
+	children.assign(node.get("children", []))
 	if children.is_empty():
 		return
 	var total := 0.0
@@ -165,7 +183,11 @@ static func _place(
 
 
 ## 组装一行节点数据。
-static func _make_row(node: Dictionary, size: Vector2, position: Vector2) -> Dictionary:
+static func _make_row(
+	node: Dictionary[String, Variant],
+	size: Vector2,
+	position: Vector2
+) -> Dictionary[String, Variant]:
 	return {
 		"id": int(node.get("id", 0)),
 		"label": String(node.get("label", "")),
@@ -178,7 +200,7 @@ static func _make_row(node: Dictionary, size: Vector2, position: Vector2) -> Dic
 
 
 ## 生成节点副标题：状态机标激活与初始，行为树标状态码。
-static func detail_text(node: Dictionary) -> String:
+static func detail_text(node: Dictionary[String, Variant]) -> String:
 	var type_name := String(node.get("type", ""))
 	if node.has("is_initial"):
 		var marks := PackedStringArray()
@@ -197,7 +219,7 @@ static func detail_text(node: Dictionary) -> String:
 
 ## 归出节点该用哪种高亮色。[br]
 ## 状态机看 [code]active[/code]，行为树看 [code]status[/code]（0 成功、1 失败、2 运行中）。
-static func state_of(node: Dictionary) -> String:
+static func state_of(node: Dictionary[String, Variant]) -> String:
 	if bool(node.get("active", false)):
 		return "active"
 	match int(node.get("status", -1)):

@@ -202,14 +202,14 @@ func _probe_action() -> BTAction:
 	return ProbeAction.new()
 
 
-func _check_labels(rows: Array[Dictionary], expected: Array) -> void:
+func _check_labels(rows: Array[Dictionary], expected: Array[String]) -> void:
 	var labels := PackedStringArray()
 	for row in rows:
 		labels.append(String(row.get("label", "")))
 	_check(labels == PackedStringArray(expected), "标签顺序为 %s" % [labels])
 
 
-func _check_depths(rows: Array[Dictionary], expected: Array) -> void:
+func _check_depths(rows: Array[Dictionary], expected: Array[int]) -> void:
 	var ok := rows.size() == expected.size()
 	if ok:
 		for index in range(rows.size()):
@@ -219,7 +219,7 @@ func _check_depths(rows: Array[Dictionary], expected: Array) -> void:
 	_check(ok, "深度序列正确")
 
 
-func _has_mark(row: Dictionary, mark: String) -> bool:
+func _has_mark(row: Dictionary[String, Variant], mark: String) -> bool:
 	var marks: PackedStringArray = row.get("marks", PackedStringArray())
 	return marks.has(mark)
 

@@ -71,8 +71,8 @@ func _check_compare() -> void:
 
 
 ## 一份含两台实例的快照。
-func _snapshot() -> Dictionary:
-	return {
+func _snapshot() -> Dictionary[String, Variant]:
+	var payload: Dictionary[String, Variant] = ArborMindDebug.typed({
 		"version": 1,
 		"instances": [
 			{
@@ -121,7 +121,8 @@ func _snapshot() -> Dictionary:
 		"rejections": [],
 		"events": [],
 		"watches": [],
-	}
+	})
+	return payload
 
 
 ## 记录一条断言。

@@ -39,20 +39,23 @@ func _check_machine() -> void:
 	machine.start()
 
 	var snapshot := ArborMindDebug.build_snapshot(root)
-	var instances: Array = snapshot.get("instances", [])
+	var instances: Array[Dictionary] = []
+	instances.assign(snapshot.get("instances", []))
 	_assert_equal(instances.size(), 1, "场景里只上报一个状态机实例")
-	var instance: Dictionary = instances[0]
+	var instance: Dictionary[String, Variant] = instances[0]
 	_assert_equal(String(instance.get("kind", "")), "machine", "实例类型为状态机")
 	_assert_equal(String(instance.get("active_path", "")), "/Player/Locomotion/Idle", "快照带激活路径")
 
-	var tree: Dictionary = instance.get("tree", {})
+	var tree: Dictionary[String, Variant] = instance.get("tree", {})
 	_assert_equal(String(tree.get("label", "")), "Player", "结构树根为状态机节点名")
-	var children: Array = tree.get("children", [])
+	var children: Array[Dictionary] = []
+	children.assign(tree.get("children", []))
 	_assert_equal(children.size(), 2, "根机下有两个子状态")
-	var locomotion: Dictionary = children[0]
+	var locomotion: Dictionary[String, Variant] = children[0]
 	_assert_true(bool(locomotion.get("active", false)), "Locomotion 处于激活状态")
 	_assert_true(not bool(children[1].get("active", false)), "Combat 未激活")
-	var locomotion_children: Array = locomotion.get("children", [])
+	var locomotion_children: Array[Dictionary] = []
+	locomotion_children.assign(locomotion.get("children", []))
 	_assert_true(bool(locomotion_children[0].get("active", false)), "Idle 为激活叶子")
 	_assert_true(not bool(locomotion_children[1].get("active", false)), "Move 未激活")
 
@@ -117,10 +120,11 @@ func _check_tree() -> void:
 	var snapshot := ArborMindDebug.build_snapshot(root)
 	var instance := _find_instance(snapshot, "tree")
 	_assert_true(not instance.is_empty(), "快照里能找到行为树")
-	var node: Dictionary = instance.get("tree", {})
+	var node: Dictionary[String, Variant] = instance.get("tree", {})
 	_assert_equal(String(node.get("label", "")), "Root", "行为树结构根为根节点名")
 	_assert_equal(int(node.get("status", -1)), int(BTNode.Status.RUNNING), "根节点记录运行状态")
-	var children: Array = node.get("children", [])
+	var children: Array[Dictionary] = []
+	children.assign(node.get("children", []))
 	_assert_equal(int(children[0].get("status", -1)), int(BTNode.Status.SUCCESS), "条件节点记录成功")
 	_assert_true(bool(children[1].get("running", false)), "运行中的叶子被标记")
 	_assert_true(not bool(children[0].get("running", false)), "未运行的节点不被标记")
@@ -168,7 +172,8 @@ func _check_panel() -> void:
 	if current is Dictionary:
 		board_size = (current as Dictionary).get("board", {}).size()
 	_assert_equal(board_root.get_child_count(), board_size, "黑板表格按摊平路径逐行展示")
-	panel.on_ack({"ok": false, "error": "黑板不存在"})
+	var ack_payload: Dictionary[String, Variant] = {"ok": false, "error": "黑板不存在"}
+	panel.on_ack(ack_payload)
 	var label: Label = panel.get("_status_label")
 	_assert_true(label.text.contains("黑板不存在"), "回执失败原因显示在状态栏")
 
@@ -200,7 +205,8 @@ func _check_panel() -> void:
 	root.add_child(tree_panel)
 	var snapshot := ArborMindDebug.build_snapshot(root)
 	var tree_index := -1
-	var instances: Array = snapshot.get("instances", [])
+	var instances: Array[Dictionary] = []
+	instances.assign(snapshot.get("instances", []))
 	for index in instances.size():
 		if String((instances[index] as Dictionary).get("kind", "")) == "tree":
 			tree_index = index
@@ -269,16 +275,18 @@ func _check_replay() -> void:
 			{"time": 2, "machines": {"11": "/Replay/B"}, "trees": {}},
 		],
 	}
-	panel.on_snapshot(snapshot)
+	var typed_snapshot: Dictionary[String, Variant] = ArborMindDebug.typed(snapshot)
+	panel.on_snapshot(typed_snapshot)
 	panel.call("_on_replay_changed", 0.0)
-	var instance: Dictionary = panel.call("_replay_instance", snapshot["instances"][0])
+	var replay_list: Array[Dictionary] = typed_snapshot["instances"]
+	var instance: Dictionary[String, Variant] = panel.call("_replay_instance", replay_list[0])
 	_assert_equal(String(instance.get("active_path", "")), "/Replay/A", "回放：按帧还原激活路径")
 	panel.call("_on_replay_changed", 1.0)
-	instance = panel.call("_replay_instance", snapshot["instances"][0])
+	instance = panel.call("_replay_instance", replay_list[0])
 	_assert_equal(String(instance.get("active_path", "")), "/Replay/B", "回放：拖到最右回到实时")
 
 	# 回放状态机时要按帧重算每行的 active 标记，否则结构树颜色不跟着变。
-	var tree: Dictionary = {
+	var tree: Dictionary[String, Variant] = ArborMindDebug.typed({
 		"id": 1,
 		"path": "/Replay",
 		"active": false,
@@ -286,9 +294,10 @@ func _check_replay() -> void:
 			{"id": 2, "path": "/Replay/A", "active": false, "children": []},
 			{"id": 3, "path": "/Replay/B", "active": false, "children": []},
 		],
-	}
+	})
 	panel.call("_apply_frame_active", tree, "/Replay/A")
-	var children: Array = tree.get("children", [])
+	var children: Array[Dictionary] = []
+	children.assign(tree.get("children", []))
 	_assert_true(bool(children[0].get("active", false)), "回放：激活行的标记按帧还原")
 	_assert_true(not bool(children[1].get("active", false)), "回放：未激活行的标记被清掉")
 	panel.queue_free()
@@ -298,10 +307,10 @@ func _check_replay() -> void:
 func _check_timeline_follow() -> void:
 	var panel: Control = load("res://addons/arbor_mind/debug/arbor_mind_debug_panel.gd").new()
 	root.add_child(panel)
-	var events: Array = []
+	var events: Array[Dictionary] = []
 	for index in 30:
 		events.append({"time": 1000 + index * 100, "kind": "转移", "text": "事件 %d" % index})
-	var payload := {
+	var payload: Dictionary[String, Variant] = {
 		"version": 1,
 		"instances": [],
 		"problems": [],
@@ -460,9 +469,14 @@ func _check_pause_step_eval() -> void:
 	machine.queue_free()
 
 
-func _find_instance(snapshot: Dictionary, kind: String) -> Dictionary:
-	var instances: Array = snapshot.get("instances", [])
-	for instance in instances:
+func _find_instance(
+	snapshot: Dictionary[String, Variant],
+	kind: String
+) -> Dictionary[String, Variant]:
+	var instances: Array[Dictionary] = []
+	instances.assign(snapshot.get("instances", []))
+	for index in instances.size():
+		var instance: Dictionary[String, Variant] = instances[index]
 		if String(instance.get("kind", "")) == kind:
 			return instance
 	return {}

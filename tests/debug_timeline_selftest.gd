@@ -90,8 +90,8 @@ func _machine() -> StateMachine:
 
 
 ## 一份带事件与监视结果的快照。
-func _snapshot() -> Dictionary:
-	return {
+func _snapshot() -> Dictionary[String, Variant]:
+	var payload: Dictionary[String, Variant] = ArborMindDebug.typed({
 		"version": 1,
 		"instances": [
 			{
@@ -141,7 +141,8 @@ func _snapshot() -> Dictionary:
 				"type": "String",
 			},
 		],
-	}
+	})
+	return payload
 
 
 ## 自检用的空状态。

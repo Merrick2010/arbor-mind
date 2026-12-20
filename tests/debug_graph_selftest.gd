@@ -37,13 +37,15 @@ func _initialize() -> void:
 ## 校验布局：节点数、列位置、父节点垂直居中与连线数量。
 func _check_layout() -> void:
 	var layout := ArborMindGraphLayout.build(_machine_tree())
-	var nodes: Array = layout.get("nodes", [])
-	var edges: Array = layout.get("edges", [])
+	var nodes: Array[Dictionary] = []
+	nodes.assign(layout.get("nodes", []))
+	var edges: Array[Dictionary] = []
+	edges.assign(layout.get("edges", []))
 	_check("布局节点数", nodes.size() == 3, "实际 %d" % nodes.size())
 	_check("布局连线数", edges.size() == 2, "实际 %d" % edges.size())
-	var root: Dictionary = nodes[0]
-	var first: Dictionary = nodes[1]
-	var second: Dictionary = nodes[2]
+	var root: Dictionary[String, Variant] = nodes[0]
+	var first: Dictionary[String, Variant] = nodes[1]
+	var second: Dictionary[String, Variant] = nodes[2]
 	_check(
 		"根节点在最左列",
 		is_equal_approx(root["position"].x, ArborMindGraphLayout.START_MARGIN),
@@ -82,14 +84,17 @@ func _check_layout_width() -> void:
 func _check_layout_measured() -> void:
 	# 根节点宽 140，两个子节点分别宽 120 与 180，第二列应宽 180。
 	var sizes := {1: Vector2(140.0, 40.0), 2: Vector2(120.0, 72.0), 3: Vector2(180.0, 40.0)}
-	var layout := ArborMindGraphLayout.build(_machine_tree(), func(row: Dictionary) -> Vector2:
-		return sizes[int(row.get("id", 0))]
+	var layout := ArborMindGraphLayout.build(
+		_machine_tree(),
+		func(row: Dictionary[String, Variant]) -> Vector2:
+			return sizes[int(row.get("id", 0))]
 	)
-	var nodes: Array = layout.get("nodes", [])
+	var nodes: Array[Dictionary] = []
+	nodes.assign(layout.get("nodes", []))
 	_check("实测布局节点数", nodes.size() == 3, "实际 %d" % nodes.size())
-	var root: Dictionary = nodes[0]
-	var first: Dictionary = nodes[1]
-	var second: Dictionary = nodes[2]
+	var root: Dictionary[String, Variant] = nodes[0]
+	var first: Dictionary[String, Variant] = nodes[1]
+	var second: Dictionary[String, Variant] = nodes[2]
 	_check(
 		"列宽按最宽节点算",
 		is_equal_approx(
@@ -191,7 +196,8 @@ func _check_view() -> void:
 	_check("失败节点用红色", view._color_for("failure") == ArborMindGraphView.FAILURE_COLOR)
 	_check("成功节点用绿色", view._color_for("success") == ArborMindGraphView.ACTIVE_COLOR)
 	_check("运行中节点用黄色", view._color_for("running") == ArborMindGraphView.RUNNING_COLOR)
-	view.render({})
+	var empty: Dictionary[String, Variant] = {}
+	view.render(empty)
 	_check("空数据清空画面", view.get_node_count() == 0, "实际 %d" % view.get_node_count())
 	view.free()
 
@@ -236,8 +242,8 @@ func _check_panel() -> void:
 
 
 ## 一份最小的状态机快照树。
-func _machine_tree() -> Dictionary:
-	return {
+func _machine_tree() -> Dictionary[String, Variant]:
+	var tree: Dictionary[String, Variant] = ArborMindDebug.typed({
 		"id": 1,
 		"label": "Player",
 		"type": "StateMachine",
@@ -265,12 +271,13 @@ func _machine_tree() -> Dictionary:
 				"children": [],
 			},
 		],
-	}
+	})
+	return tree
 
 
 ## 一份带问题与拒绝记录的快照。
-func _snapshot() -> Dictionary:
-	return {
+func _snapshot() -> Dictionary[String, Variant]:
+	var payload: Dictionary[String, Variant] = ArborMindDebug.typed({
 		"version": 1,
 		"instances": [
 			{
@@ -291,7 +298,8 @@ func _snapshot() -> Dictionary:
 		"rejections": [
 			{"target": "Nope", "message": "未找到同名状态"},
 		],
-	}
+	})
+	return payload
 
 
 ## 记录一条断言。

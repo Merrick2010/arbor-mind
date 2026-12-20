@@ -109,7 +109,7 @@ func _build_ui() -> void:
 
 
 ## 把一行结构数据挂到树里，并带上图标与标记。
-func _populate(parent: TreeItem, row: Dictionary) -> TreeItem:
+func _populate(parent: TreeItem, row: Dictionary[String, Variant]) -> TreeItem:
 	var item := _tree.create_item(parent)
 	if bool(row.get("warning", false)):
 		item.set_custom_color(0, WARNING_COLOR)
@@ -125,7 +125,7 @@ func _populate(parent: TreeItem, row: Dictionary) -> TreeItem:
 
 
 ## 拼出第二列的文字：类型与标记。
-func _detail_text(row: Dictionary) -> String:
+func _detail_text(row: Dictionary[String, Variant]) -> String:
 	var detail := String(row.get("detail", ""))
 	var marks: PackedStringArray = row.get("marks", PackedStringArray())
 	if marks.is_empty():

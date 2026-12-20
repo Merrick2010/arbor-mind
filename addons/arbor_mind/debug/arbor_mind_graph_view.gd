@@ -45,7 +45,7 @@ const NODE_COLOR := Color(0.16, 0.16, 0.18)
 ## 于是一条线始终压在节点下面。节点位置每帧都在变，由视图按需 [method queue_redraw]。
 class GraphCanvas extends GraphEdit:
 	## 要画的连线，元素是 [code][父节点, 子节点][/code]。
-	var links: Array = []
+	var links: Array[Array] = []
 
 	## 连线颜色。
 	var line_color: Color = Color(0.55, 0.58, 0.62, 0.9)
@@ -99,26 +99,26 @@ const COLOR_META := &"node_color"
 var _graph: GraphCanvas = null
 
 ## 实例 ID 到 [code]GraphNode[/code] 的映射。
-var _nodes: Dictionary = {}
+var _nodes: Dictionary[int, GraphNode] = {}
 
 ## 实例 ID 到节点尺寸的映射，用来算适配视图的包围盒。
-var _sizes: Dictionary = {}
+var _sizes: Dictionary[int, Vector2] = {}
 
 ## 当前画出的连线，形如 [code]"1-2"[/code]，用来判断连线集合是否变化。
 var _edges: PackedStringArray = PackedStringArray()
 
 ## 当前连线的原始数据，节点重建后据此重连画布。
-var _edge_data: Array = []
+var _edge_data: Array[Dictionary] = []
 
 ## 实例 ID 到节点边框颜色的映射，画连线渐变时取两头的颜色。
-var _node_colors: Dictionary = {}
+var _node_colors: Dictionary[int, Color] = {}
 
 ## 最近一次适配视图所用的实例标识。[br]
 ## 只在新实例出现时重新适配，避免周期性快照打断用户的缩放与平移。
 var _fitted_for: int = 0
 
 ## 最近渲染的树，供首帧之后补一次重排使用。
-var _last_root: Dictionary = {}
+var _last_root: Dictionary[String, Variant] = {}
 
 ## 是否还欠一次重排。[br]
 ## 节点刚建出来时不在场景树里，量不到真实尺寸，进树后要按真实尺寸再摆一次。
@@ -134,7 +134,7 @@ func _init() -> void:
 
 ## 渲染一棵快照树。[br]
 ## 传入空字典时只清空画面。
-func render(root: Dictionary) -> void:
+func render(root: Dictionary[String, Variant]) -> void:
 	if root.is_empty():
 		clear()
 		return
@@ -144,7 +144,8 @@ func render(root: Dictionary) -> void:
 	# 先用估算尺寸建节点，再用真实控件尺寸重排一次，避免文字撑开节点后互相压住。
 	_last_root = root
 	var layout := ArborMindGraphLayout.build(root, _measure_node)
-	var rows: Array = layout.get("nodes", [])
+	var rows: Array[Dictionary] = []
+	rows.assign(layout.get("nodes", []))
 	_apply_rows(rows)
 	_apply_edges(layout.get("edges", []))
 	# 快照每 100 毫秒来一次，每次都适配视图会让人没法自己缩放和平移。
@@ -295,7 +296,7 @@ func _process(_delta: float) -> void:
 ## 供布局回调：缺节点就建，返回该节点该占的尺寸。[br]
 ## 刚建出来的节点还没进树、取不到主题字体，只能按文字度量估。[br]
 ## 等它进树后控件自己算出的最小尺寸更准（带着标题栏与内边距），取两者的大值。
-func _measure_node(row: Dictionary) -> Vector2:
+func _measure_node(row: Dictionary[String, Variant]) -> Vector2:
 	var node_id := int(row.get("id", 0))
 	if not _nodes.has(node_id):
 		_nodes[node_id] = _create_node(row)
@@ -311,7 +312,7 @@ func _measure_node(row: Dictionary) -> Vector2:
 
 ## 按文字度量算节点尺寸。[br]
 ## 用 [code]ThemeDB[/code] 的兜底字体直接量文字，结果与节点是否已进树无关。
-func _measure_text(row: Dictionary) -> Vector2:
+func _measure_text(row: Dictionary[String, Variant]) -> Vector2:
 	var title_size := _text_size(String(row.get("label", "")), TITLE_FONT_SIZE)
 	var detail_size := _text_size(ArborMindGraphLayout.detail_text(row), DETAIL_FONT_SIZE)
 	var width := maxf(title_size.x, detail_size.x) + PANEL_MARGIN * 2.0
@@ -329,7 +330,7 @@ func _text_size(text: String, font_size: int) -> Vector2:
 
 
 ## 建一个画布节点。
-func _create_node(row: Dictionary) -> GraphNode:
+func _create_node(row: Dictionary[String, Variant]) -> GraphNode:
 	var node_id := int(row.get("id", 0))
 	var graph_node := GraphNode.new()
 	graph_node.name = "%s%d" % [NAME_PREFIX, node_id]
@@ -362,8 +363,8 @@ func _create_node(row: Dictionary) -> GraphNode:
 
 ## 把布局算出来的文字、配色、坐标与尺寸落到既有控件上。[br]
 ## 原地更新，不重建节点，否则画布的缩放与平移会被重置。
-func _apply_rows(rows: Array) -> void:
-	var alive: Dictionary = {}
+func _apply_rows(rows: Array[Dictionary]) -> void:
+	var alive: Dictionary[int, bool] = {}
 	for row in rows:
 		var node_id := int(row.get("id", 0))
 		alive[node_id] = true
@@ -409,7 +410,7 @@ func _apply_rows(rows: Array) -> void:
 
 
 ## 按需重建连线：连线集合变化时才动，避免每个快照都重接一遍。
-func _apply_edges(edges: Array) -> void:
+func _apply_edges(edges: Array[Dictionary]) -> void:
 	var wanted := PackedStringArray()
 	for edge in edges:
 		wanted.append("%d-%d" % [int(edge.get("from", 0)), int(edge.get("to", 0))])
@@ -425,7 +426,7 @@ func _apply_edges(edges: Array) -> void:
 func _refresh_links() -> void:
 	if _graph == null:
 		return
-	var links: Array = []
+	var links: Array[Array] = []
 	for edge in _edge_data:
 		var from_id := int(edge.get("from", 0))
 		var to_id := int(edge.get("to", 0))

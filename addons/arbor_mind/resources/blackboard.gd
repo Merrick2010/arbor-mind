@@ -51,13 +51,14 @@ func set_value(path: String, value: Variant) -> bool:
 	if not _check_write(path, value):
 		return false
 	# 先逐层下钻并补齐缺失的字典，最后再写叶子键。
-	var cursor: Dictionary = board_content
+	var cursor: Variant = board_content
 	for index in range(keys.size() - 1):
 		var key := keys[index]
-		if not cursor.has(key) or not cursor[key] is Dictionary:
-			cursor[key] = {}
-		cursor = cursor[key]
-	cursor[keys[keys.size() - 1]] = value
+		if not (cursor as Dictionary).has(key) or not (cursor as Dictionary)[key] is Dictionary:
+			var nested: Dictionary[String, Variant] = {}
+			(cursor as Dictionary)[key] = nested
+		cursor = (cursor as Dictionary)[key]
+	(cursor as Dictionary)[keys[keys.size() - 1]] = value
 	return true
 
 
@@ -92,13 +93,13 @@ func erase_value(path: String) -> void:
 	var keys := path.split("/", false)
 	if keys.is_empty():
 		return
-	var cursor: Dictionary = board_content
+	var cursor: Variant = board_content
 	for index in range(keys.size() - 1):
 		var key := keys[index]
-		if not cursor.has(key) or not cursor[key] is Dictionary:
+		if not (cursor as Dictionary).has(key) or not (cursor as Dictionary)[key] is Dictionary:
 			return
-		cursor = cursor[key]
-	cursor.erase(keys[keys.size() - 1])
+		cursor = (cursor as Dictionary)[key]
+	(cursor as Dictionary).erase(keys[keys.size() - 1])
 
 
 ## 清空全部数据。

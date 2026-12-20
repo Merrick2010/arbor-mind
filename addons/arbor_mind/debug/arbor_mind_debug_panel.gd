@@ -11,7 +11,7 @@ extends VBoxContainer
 
 
 ## 行为树状态码到中文名称的映射。
-const STATUS_NAMES: Dictionary = {
+const STATUS_NAMES: Dictionary[int, String] = {
 	-1: "未执行",
 	0: "成功",
 	1: "失败",
@@ -32,7 +32,7 @@ const ArborMindGraphView := preload("res://addons/arbor_mind/debug/arbor_mind_gr
 var session: EditorDebuggerSession = null
 
 ## 最近一次收到的快照。
-var _snapshot: Dictionary = {}
+var _snapshot: Dictionary[String, Variant] = {}
 
 ## 当前选中的实例在快照里的序号。
 var _instance_index: int = -1
@@ -152,7 +152,7 @@ var _wait_warned: bool = false
 ## 上一次渲染时每一行是折叠还是展开，键是节点路径。[br]
 ## 快照每 100 毫秒重绘一次结构树，重建后按这份记录还原，
 ## 否则用户点了展开或收缩，下一帧就被默认规则覆盖回去。
-var _fold_state: Dictionary = {}
+var _fold_state: Dictionary[String, bool] = {}
 
 ## 用户当前选中的结构行身份键，重绘后用来恢复选中。
 var _selected_key: String = ""
@@ -200,7 +200,7 @@ func on_session_stopped() -> void:
 
 
 ## 收到快照时刷新面板。
-func on_snapshot(payload: Dictionary) -> void:
+func on_snapshot(payload: Dictionary[String, Variant]) -> void:
 	if int(payload.get("version", 0)) != 1:
 		_status_label.text = "快照版本不匹配，请同步更新插件与游戏侧代码"
 		return
@@ -214,7 +214,7 @@ func on_snapshot(payload: Dictionary) -> void:
 
 
 ## 收到指令回执时更新状态栏。
-func on_ack(ack: Dictionary) -> void:
+func on_ack(ack: Dictionary[String, Variant]) -> void:
 	if not bool(ack.get("ok", false)):
 		_status_label.text = "指令失败：%s" % String(ack.get("error", "未知错误"))
 		return
@@ -604,11 +604,12 @@ func _build_ui() -> void:
 
 ## 用快照里的实例重建下拉框，尽量保留当前选择。
 func _refresh_instances() -> void:
-	var instances: Array = _snapshot.get("instances", [])
+	var instances: Array[Dictionary] = []
+	instances.assign(_snapshot.get("instances", []))
 	var previous := _current_instance()
 	_instance_picker.clear()
 	for index in instances.size():
-		var instance: Dictionary = instances[index]
+		var instance: Dictionary[String, Variant] = instances[index]
 		var kind := "状态机" if String(instance.get("kind", "")) == "machine" else "行为树"
 		_instance_picker.add_item("%s  %s" % [kind, String(instance.get("path", ""))], index)
 	if instances.is_empty():
@@ -636,7 +637,8 @@ func _render() -> void:
 		_machine_row.visible = false
 		_tree_row.visible = false
 		_pause_button.text = "暂停"
-		_graph_view.render({})
+		var empty: Dictionary[String, Variant] = {}
+		_graph_view.render(empty)
 		_render_problems()
 		_render_watches()
 		_render_timeline()
@@ -644,7 +646,7 @@ func _render() -> void:
 		return
 	var root := _structure.create_item()
 	instance = _replay_instance(instance)
-	var tree_data: Dictionary = instance.get("tree", {})
+	var tree_data: Dictionary[String, Variant] = instance.get("tree", {})
 	if String(instance.get("kind", "")) == "machine":
 		_render_machine(root, tree_data)
 		_machine_row.visible = true
@@ -775,7 +777,7 @@ func _disable_tree_translation() -> void:
 
 
 ## 往结构树里递归铺开一台状态机。
-func _render_machine(parent: TreeItem, node: Dictionary) -> void:
+func _render_machine(parent: TreeItem, node: Dictionary[String, Variant]) -> void:
 	if node.is_empty():
 		return
 	var item := _structure.create_item(parent)
@@ -785,7 +787,8 @@ func _render_machine(parent: TreeItem, node: Dictionary) -> void:
 		item.set_custom_color(0, ACTIVE_COLOR)
 		item.set_custom_color(1, ACTIVE_COLOR)
 	item.set_collapsed(false)
-	item.set_metadata(0, {"path": String(node.get("path", ""))})
+	var meta_data: Dictionary[String, Variant] = {"path": String(node.get("path", ""))}
+	item.set_metadata(0, meta_data)
 	if not String(node.get("path", "")).is_empty():
 		item.set_tooltip_text(0, String(node.get("path", "")))
 	for child in node.get("children", []):
@@ -793,7 +796,7 @@ func _render_machine(parent: TreeItem, node: Dictionary) -> void:
 
 
 ## 往结构树里递归铺开一棵行为树。
-func _render_behavior(parent: TreeItem, node: Dictionary) -> void:
+func _render_behavior(parent: TreeItem, node: Dictionary[String, Variant]) -> void:
 	if node.is_empty():
 		return
 	var item := _structure.create_item(parent)
@@ -804,13 +807,14 @@ func _render_behavior(parent: TreeItem, node: Dictionary) -> void:
 		item.set_custom_color(1, RUNNING_COLOR)
 	item.set_collapsed(not bool(node.get("running", false)))
 	# 行为树节点没有节点路径，用实例 ID 当行的身份，折叠状态才记得住。
-	item.set_metadata(0, {"path": "", "id": int(node.get("id", 0))})
+	var meta_data: Dictionary[String, Variant] = {"path": "", "id": int(node.get("id", 0))}
+	item.set_metadata(0, meta_data)
 	for child in node.get("children", []):
 		_render_behavior(item, child)
 
 
 ## 生成状态行的标记文字，比如「激活 初始」。
-func _machine_mark(node: Dictionary) -> String:
+func _machine_mark(node: Dictionary[String, Variant]) -> String:
 	var marks: PackedStringArray = []
 	if bool(node.get("active", false)):
 		marks.append("激活")
@@ -830,7 +834,7 @@ func _refresh_board() -> void:
 	var instance := _current_instance()
 	if instance == null:
 		return
-	var values: Dictionary = instance.get("board", {})
+	var values: Dictionary[String, Variant] = instance.get("board", {})
 	var keys := values.keys()
 	keys.sort()
 	# 先显式建根：不带父节点的 create_item() 第一次建的是根，会吞掉第一行数据。
@@ -840,7 +844,8 @@ func _refresh_board() -> void:
 		var value: Variant = values[key]
 		item.set_text(0, String(key))
 		item.set_text(1, _format_value(value))
-		item.set_metadata(0, {"path": String(key), "value": value})
+		var meta_data: Dictionary[String, Variant] = {"path": String(key), "value": value}
+		item.set_metadata(0, meta_data)
 
 
 ## 渲染问题列表：配置警告在前，运行时拒绝转移在后。
@@ -882,7 +887,8 @@ func _render_watches() -> void:
 ## 逐条增量追加而不是整体重建，列表的滚动位置才不会每 100 毫秒被拉回顶部。
 func _render_timeline() -> void:
 	var keyword := _timeline_filter.text.strip_edges()
-	var events: Array = _snapshot.get("events", [])
+	var events: Array[Dictionary] = []
+	events.assign(_snapshot.get("events", []))
 	if not events.is_empty():
 		_timeline_origin = int(events[0].get("time", 0))
 	var wanted: Array[Dictionary] = []
@@ -891,12 +897,13 @@ func _render_timeline() -> void:
 		var content := String(event.get("text", ""))
 		if not keyword.is_empty() and not content.contains(keyword) and not kind.contains(keyword):
 			continue
-		wanted.append({
+		var entry: Dictionary[String, Variant] = {
 			"key": "%d|%s|%s" % [int(event.get("time", 0)), kind, content],
 			"time": int(event.get("time", 0)),
 			"kind": kind,
 			"text": content,
-		})
+		}
+		wanted.append(entry)
 	if _can_append_timeline(wanted):
 		_append_timeline_rows(wanted)
 	else:
@@ -936,7 +943,7 @@ func _rebuild_timeline_rows(wanted: Array[Dictionary]) -> void:
 
 
 ## 建一行时间线记录。
-func _add_timeline_row(root: TreeItem, entry: Dictionary) -> void:
+func _add_timeline_row(root: TreeItem, entry: Dictionary[String, Variant]) -> void:
 	var item := _timeline.create_item(root)
 	item.set_text(0, _format_time(int(entry.get("time", 0))))
 	item.set_text(1, String(entry.get("kind", "")))
@@ -953,7 +960,7 @@ func _render_compare() -> void:
 	_compare.clear()
 	var root := _compare.create_item()
 	# 每个路径上挂了几个问题，用来对照哪台机器配置有问题。
-	var counts: Dictionary = {}
+	var counts: Dictionary[String, int] = {}
 	for problem in _snapshot.get("problems", []):
 		var path := String(problem.get("path", ""))
 		counts[path] = int(counts.get(path, 0)) + 1
@@ -972,7 +979,7 @@ func _render_compare() -> void:
 
 
 ## 统计某台实例子树下挂了几个问题。
-func _count_problems(counts: Dictionary, path: String) -> int:
+func _count_problems(counts: Dictionary[String, int], path: String) -> int:
 	var total := 0
 	for key in counts:
 		if String(key).begins_with(path):
@@ -982,7 +989,8 @@ func _count_problems(counts: Dictionary, path: String) -> int:
 
 ## 取下拉框当前选中的实例字典，没有实例时返回 null。
 func _current_instance() -> Variant:
-	var instances: Array = _snapshot.get("instances", [])
+	var instances: Array[Dictionary] = []
+	instances.assign(_snapshot.get("instances", []))
 	if _instance_index < 0 or _instance_index >= instances.size():
 		return null
 	return instances[_instance_index]
@@ -990,7 +998,7 @@ func _current_instance() -> Variant:
 
 ## 把指令发给游戏进程。[br]
 ## 会话未连接时写状态栏。
-func _send(command: Dictionary) -> void:
+func _send(command: Dictionary[String, Variant]) -> void:
 	if session == null or not session.is_active():
 		_status_label.text = "游戏进程未连接"
 		return
@@ -1053,7 +1061,8 @@ func _add_breakpoint() -> void:
 		if String(entry.get("kind", "")) == kind and String(entry.get("target", "")) == target:
 			_status_label.text = "断点已存在：%s" % target
 			return
-	_breakers.append({"kind": kind, "target": target})
+	var entry: Dictionary[String, Variant] = {"kind": kind, "target": target}
+	_breakers.append(entry)
 	_break_label.text = "断点：" + _break_text()
 	_send({"op": "set_breakpoints", "items": _breakers.duplicate(true)})
 
@@ -1102,7 +1111,8 @@ func _on_unwatch_pressed() -> void:
 
 ## 拖动回放滑块时切到对应帧，拖到最右端回到实时。
 func _on_replay_changed(value: float) -> void:
-	var frames: Array = _snapshot.get("frames", [])
+	var frames: Array[Dictionary] = []
+	frames.assign(_snapshot.get("frames", []))
 	if frames.size() <= 1:
 		_replay_index = -1
 		_replay_label.text = "实时"
@@ -1122,25 +1132,30 @@ func _on_replay_changed(value: float) -> void:
 func _replay_instance(instance: Variant) -> Variant:
 	if instance == null or _replay_index < 0:
 		return instance
-	var frames: Array = _snapshot.get("frames", [])
+	var frames: Array[Dictionary] = []
+	frames.assign(_snapshot.get("frames", []))
 	if _replay_index >= frames.size():
 		return instance
-	var frame: Dictionary = frames[_replay_index]
-	var copy: Dictionary = (instance as Dictionary).duplicate(true)
+	var frame: Dictionary[String, Variant] = frames[_replay_index]
+	var copy: Dictionary[String, Variant] = ArborMindDebug.typed(
+		(instance as Dictionary).duplicate(true)
+	)
 	var key := str(copy.get("id", 0))
 	if String(copy.get("kind", "")) == "machine":
 		var path := String(frame.get("machines", {}).get(key, ""))
 		copy["active_path"] = path
 		_apply_frame_active(copy.get("tree", {}), path)
 		return copy
-	var info: Dictionary = frame.get("trees", {}).get(key, {})
+	var info: Dictionary[String, Variant] = ArborMindDebug.typed(
+		frame.get("trees", {}).get(key, {})
+	)
 	copy["last_status"] = int(info.get("status", -1))
 	_apply_frame_running(copy.get("tree", {}), String(info.get("running", "")))
 	return copy
 
 
 ## 按回放帧的激活路径重算状态机各行的 active 标记。
-func _apply_frame_active(node: Dictionary, active_path: String) -> void:
+func _apply_frame_active(node: Dictionary[String, Variant], active_path: String) -> void:
 	if node.is_empty():
 		return
 	var path := String(node.get("path", ""))
@@ -1151,7 +1166,7 @@ func _apply_frame_active(node: Dictionary, active_path: String) -> void:
 
 
 ## 把回放帧里的运行标记写回节点字典。
-func _apply_frame_running(node: Dictionary, running: String) -> void:
+func _apply_frame_running(node: Dictionary[String, Variant], running: String) -> void:
 	if node.is_empty():
 		return
 	node["running"] = not running.is_empty() and String(node.get("path", "")) == running
@@ -1163,7 +1178,8 @@ func _apply_frame_running(node: Dictionary, running: String) -> void:
 func _sync_replay_slider() -> void:
 	if _replay_slider == null:
 		return
-	var frames: Array = _snapshot.get("frames", [])
+	var frames: Array[Dictionary] = []
+	frames.assign(_snapshot.get("frames", []))
 	_replay_slider.max_value = maxf(0.0, float(frames.size() - 1))
 	if _replay_index < 0:
 		_replay_slider.set_value_no_signal(_replay_slider.max_value)
@@ -1189,7 +1205,7 @@ func _on_graph_node_selected(node_id: int) -> void:
 
 
 ## 在快照树里按实例 ID 找回节点路径。
-func _find_path(node: Dictionary, node_id: int) -> String:
+func _find_path(node: Dictionary[String, Variant], node_id: int) -> String:
 	if node.is_empty():
 		return ""
 	if int(node.get("id", 0)) == node_id:
@@ -1211,7 +1227,7 @@ func _on_board_selected() -> void:
 	var item := _board.get_selected()
 	if item == null:
 		return
-	var meta: Dictionary = item.get_metadata(0)
+	var meta: Dictionary[String, Variant] = item.get_metadata(0)
 	_board_path = String(meta.get("path", ""))
 	var value: Variant = meta.get("value", null)
 	_board_type = _value_type(value)

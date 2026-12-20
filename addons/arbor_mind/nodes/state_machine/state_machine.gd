@@ -123,11 +123,12 @@ func _get_configuration_warnings() -> PackedStringArray:
 func request_transition(target: StringName, payload: Variant = null) -> void:
 	# 请求只入队，真正的切换由驱动方在本帧末尾统一执行。
 	var root := get_root_machine()
-	root._pending.append({
+	var entry: Dictionary[String, Variant] = {
 		"origin": self,
 		"target": target,
 		"payload": payload,
-	})
+	}
+	root._pending.append(entry)
 
 
 ## 启动状态机，进入初始子状态。
@@ -464,7 +465,7 @@ func _flush_pending() -> void:
 			push_warning("StateMachine: 单帧转移超过 %d 次，丢弃剩余请求" % max_transitions_per_frame)
 			_pending.clear()
 			return
-		var entry: Dictionary = _pending.pop_front()
+		var entry: Dictionary[String, Variant] = _pending.pop_front()
 		_transitions_this_frame += 1
 		_execute(entry["origin"], entry["target"], entry["payload"])
 

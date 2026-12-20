@@ -399,7 +399,7 @@ static func _make_row(
 	detail: String,
 	marks: PackedStringArray,
 	path: String
-) -> Dictionary:
+) -> Dictionary[String, Variant]:
 	return {
 		"node": node,
 		"depth": depth,

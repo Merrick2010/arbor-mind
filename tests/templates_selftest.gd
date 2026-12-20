@@ -16,7 +16,7 @@ const SOURCE_ROOT: String = "res://addons/arbor_mind/script_templates"
 const TEMP_ROOT: String = "user://template_selftest"
 
 ## 六个基类对应的模板相对路径。
-const TEMPLATE_PATHS: Dictionary = {
+const TEMPLATE_PATHS: Dictionary[String, String] = {
 	"SMState": "SMState/sm_state.gd",
 	"BTNode": "BTNode/bt_node.gd",
 	"BTAction": "BTAction/bt_action.gd",

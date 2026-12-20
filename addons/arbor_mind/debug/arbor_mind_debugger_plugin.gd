@@ -50,7 +50,7 @@ func _has_capture(capture: String) -> bool:
 
 
 ## 分发游戏进程发来的消息，转给面板处理。
-func _capture(message: String, data: Array, session_id: int) -> bool:
+func _capture(message: String, data: Array[Variant], session_id: int) -> bool:
 	# 只把当前绑定会话的数据交给面板，上一次运行的迟到消息直接丢掉。
 	if session_id != _session_id:
 		return true
@@ -60,9 +60,9 @@ func _capture(message: String, data: Array, session_id: int) -> bool:
 	if data.is_empty() or not data[0] is Dictionary:
 		return true
 	if message == "arbor_mind:snapshot":
-		panel.on_snapshot(data[0])
+		panel.on_snapshot(ArborMindDebug.typed(data[0]))
 	elif message == "arbor_mind:ack":
-		panel.on_ack(data[0])
+		panel.on_ack(ArborMindDebug.typed(data[0]))
 	return true
 
 

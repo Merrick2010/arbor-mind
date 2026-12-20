@@ -48,7 +48,7 @@ var _watched: Array[int] = []
 var _events: Array[Dictionary] = []
 
 ## 每个实例上注册的监视表达式，键是实例 ID，值是表达式字符串数组。
-var _watches: Dictionary = {}
+var _watches: Dictionary[int, PackedStringArray] = {}
 
 ## 中枢是否已经请求过挂载，避免重复创建。[br]
 ## 挂载用 add_child.call_deferred，所以要单独记一个标记。
@@ -127,17 +127,15 @@ static func is_breaking() -> bool:
 
 ## 设置断点列表。[br]
 ## 元素为 [code]{kind, target}[/code]，target 可以是完整路径或带 [code]*[/code] 的片段。
-static func set_breakpoints(items: Array) -> void:
+static func set_breakpoints(items: Array[Dictionary]) -> void:
 	_breakpoints.clear()
 	for item in items:
-		if not item is Dictionary:
-			continue
-		var entry := item as Dictionary
-		var kind := String(entry.get("kind", ""))
-		var target := String(entry.get("target", "")).strip_edges()
+		var kind := String(item.get("kind", ""))
+		var target := String(item.get("target", "")).strip_edges()
 		if kind.is_empty() or target.is_empty():
 			continue
-		_breakpoints.append({"kind": kind, "target": target})
+		var entry: Dictionary[String, Variant] = {"kind": kind, "target": target}
+		_breakpoints.append(entry)
 
 
 ## 清空全部断点，之后的 tick 不再命中。
@@ -238,7 +236,11 @@ func _on_tree_finished(status: int) -> void:
 
 
 ## 追加一条事件，超出上限时丢掉最旧的。
-static func append_event(events: Array[Dictionary], event: Dictionary, limit: int) -> void:
+static func append_event(
+	events: Array[Dictionary],
+	event: Dictionary[String, Variant],
+	limit: int
+) -> void:
 	events.append(event)
 	while events.size() > limit:
 		events.remove_at(0)
@@ -246,7 +248,7 @@ static func append_event(events: Array[Dictionary], event: Dictionary, limit: in
 
 ## 在一个实例上求值一条监视表达式。[br]
 ## 语法错误写进 [code]text[/code]，运行结果写进 [code]type[/code]。
-static func evaluate_watch(node: Node, code: String) -> Dictionary:
+static func evaluate_watch(node: Node, code: String) -> Dictionary[String, Variant]:
 	var expression := Expression.new()
 	if expression.parse(code, _eval_variables()) != OK:
 		return {"ok": false, "code": code, "text": expression.get_error_text(), "type": ""}
@@ -267,14 +269,14 @@ func _evaluate_watches(root: Node) -> Array[Dictionary]:
 		if node == null:
 			continue
 		for code in _watches[instance_id]:
-			var row := evaluate_watch(node, String(code))
+			var row: Dictionary[String, Variant] = evaluate_watch(node, String(code))
 			row["instance_id"] = int(instance_id)
 			rows.append(row)
 	return rows
 
 
 ## 监视与取消监视在运行中的中枢里处理，其余指令交给静态执行器。
-func _run_command(command: Dictionary) -> Dictionary:
+func _run_command(command: Dictionary[String, Variant]) -> Dictionary[String, Variant]:
 	var op := String(command.get("op", ""))
 	if op == "watch":
 		return _command_watch(command)
@@ -284,7 +286,7 @@ func _run_command(command: Dictionary) -> Dictionary:
 
 
 ## 把一个实例的监视表达式加入列表，重复的会被忽略。
-func _command_watch(command: Dictionary) -> Dictionary:
+func _command_watch(command: Dictionary[String, Variant]) -> Dictionary[String, Variant]:
 	var instance_id := int(command.get("instance_id", 0))
 	var code := String(command.get("code", ""))
 	if code.is_empty():
@@ -292,22 +294,26 @@ func _command_watch(command: Dictionary) -> Dictionary:
 	if _search_tree(get_tree().root, instance_id) == null:
 		return {"ok": false, "error": "找不到实例：%d" % instance_id}
 	if not _watches.has(instance_id):
-		_watches[instance_id] = []
-	if not (_watches[instance_id] as Array).has(code):
-		(_watches[instance_id] as Array).append(code)
+		_watches[instance_id] = PackedStringArray()
+	var codes: PackedStringArray = _watches[instance_id]
+	if not codes.has(code):
+		codes.append(code)
+		_watches[instance_id] = codes
 	return {"ok": true}
 
 
 ## 从监视列表里移除一条表达式。
-func _command_unwatch(command: Dictionary) -> Dictionary:
+func _command_unwatch(command: Dictionary[String, Variant]) -> Dictionary[String, Variant]:
 	var instance_id := int(command.get("instance_id", 0))
 	var code := String(command.get("code", ""))
 	if not _watches.has(instance_id):
 		return {"ok": true}
-	var codes: Array = _watches[instance_id]
+	var codes: PackedStringArray = _watches[instance_id]
 	codes.erase(code)
 	if codes.is_empty():
 		_watches.erase(instance_id)
+	else:
+		_watches[instance_id] = codes
 	return {"ok": true}
 
 
@@ -325,7 +331,8 @@ static func _status_text(status: int) -> String:
 
 ## 记下一条拒绝记录，超出上限时丢掉最旧的。
 func _on_rejected(target: StringName, message: String) -> void:
-	_rejections.append({"target": String(target), "message": message})
+	var entry: Dictionary[String, Variant] = {"target": String(target), "message": message}
+	_rejections.append(entry)
 	if _rejections.size() > MAX_REJECTIONS:
 		_rejections.remove_at(0)
 
@@ -339,7 +346,7 @@ static func _node_path(node: Node) -> String:
 
 
 ## 采集整棵场景树下的状态机与行为树，组装成一份快照。
-static func build_snapshot(root: Node) -> Dictionary:
+static func build_snapshot(root: Node) -> Dictionary[String, Variant]:
 	var instances: Array[Dictionary] = []
 	if root != null:
 		_collect_instances(root, instances)
@@ -364,27 +371,33 @@ static func _collect_problems(root: Node) -> Array[Dictionary]:
 static func _walk_problems(node: Node, out: Array[Dictionary]) -> void:
 	if node is SMState or node is BTNode:
 		for message in ArborMindStructure.check_node(node):
-			out.append({
+			var problem: Dictionary[String, Variant] = {
 				"path": _node_path(node),
 				"message": String(message),
-			})
+			}
+			out.append(problem)
 	for child in node.get_children():
 		_walk_problems(child, out)
 
 
 ## 把黑板的嵌套字典摊平成 "player/hp" 这样的路径表，方便面板逐行展示。
-static func flatten_board(board: Blackboard) -> Dictionary:
+static func flatten_board(board: Blackboard) -> Dictionary[String, Variant]:
 	if board == null:
 		return {}
-	var result: Dictionary = {}
+	var result: Dictionary[String, Variant] = {}
 	_flatten_values(board.board_content, "", result)
 	return result
 
 
 ## 执行编辑器下发的指令并返回回执。[br]
 ## 失败时带上原因。
-static func apply_command(root: Node, command: Dictionary) -> Dictionary:
-	var op := String(command.get("op", ""))
+static func apply_command(
+	root: Node,
+	command: Dictionary[String, Variant]
+) -> Dictionary[String, Variant]:
+	var normalized: Dictionary[String, Variant] = typed(command)
+	var op := String(normalized.get("op", ""))
+	command = normalized
 	match op:
 		"set_value":
 			return _command_set_value(root, command)
@@ -401,7 +414,9 @@ static func apply_command(root: Node, command: Dictionary) -> Dictionary:
 		"eval":
 			return _command_eval(root, command)
 		"set_breakpoints":
-			set_breakpoints(command.get("items", []))
+			var items: Array[Dictionary] = []
+			items.assign(command.get("items", []))
+			set_breakpoints(items)
 			return {"ok": true}
 		"clear_breakpoints":
 			clear_breakpoints()
@@ -425,12 +440,12 @@ static func is_command_message(message: String) -> bool:
 
 
 ## 接收编辑器发来的指令，执行后回执并补推一次快照。
-func _on_capture(message: String, data: Array) -> bool:
+func _on_capture(message: String, data: Array[Variant]) -> bool:
 	if not is_command_message(message):
 		return false
 	if data.is_empty() or not data[0] is Dictionary:
 		return true
-	var command := data[0] as Dictionary
+	var command: Dictionary[String, Variant] = typed(data[0])
 	var ack := _run_command(command)
 	# 回执带上指令名，面板据此决定显示在状态栏还是求值结果区。
 	ack["op"] = String(command.get("op", ""))
@@ -453,7 +468,7 @@ static func _collect_instances(node: Node, out: Array[Dictionary]) -> void:
 
 
 ## 把一台状态机打包成面板用的字典。
-static func _snapshot_machine(machine: StateMachine) -> Dictionary:
+static func _snapshot_machine(machine: StateMachine) -> Dictionary[String, Variant]:
 	var board := machine.get_blackboard()
 	return {
 		"id": machine.get_instance_id(),
@@ -469,7 +484,7 @@ static func _snapshot_machine(machine: StateMachine) -> Dictionary:
 
 
 ## 把状态机及其子状态树打包成节点字典。
-static func _machine_node(machine: StateMachine, _active: SMState) -> Dictionary:
+static func _machine_node(machine: StateMachine, _active: SMState) -> Dictionary[String, Variant]:
 	var children: Array[Dictionary] = []
 	var actives := machine.get_active_states()
 	for state in machine.get_child_states():
@@ -487,7 +502,7 @@ static func _machine_node(machine: StateMachine, _active: SMState) -> Dictionary
 
 
 ## 把单个状态打包成节点字典，子机继续递归。
-static func _state_node(state: SMState, active: bool) -> Dictionary:
+static func _state_node(state: SMState, active: bool) -> Dictionary[String, Variant]:
 	var children: Array[Dictionary] = []
 	if state is StateMachine:
 		var machine := state as StateMachine
@@ -507,7 +522,7 @@ static func _state_node(state: SMState, active: bool) -> Dictionary:
 
 
 ## 把一棵行为树打包成面板用的字典。
-static func _snapshot_tree(tree: BehaviorTree) -> Dictionary:
+static func _snapshot_tree(tree: BehaviorTree) -> Dictionary[String, Variant]:
 	var board := tree.get_blackboard()
 	# 用脚本搭出来、还没进场景树的实例也能上报，这时退回节点名。
 	var path := String(tree.name)
@@ -529,7 +544,7 @@ static func _snapshot_tree(tree: BehaviorTree) -> Dictionary:
 
 
 ## 把行为树节点打包成带状态码与运行标记的字典。
-static func _bt_node(node: BTNode, running: BTNode) -> Dictionary:
+static func _bt_node(node: BTNode, running: BTNode) -> Dictionary[String, Variant]:
 	if node == null:
 		return {}
 	var children: Array[Dictionary] = []
@@ -557,12 +572,17 @@ static func _type_name(node: Node) -> String:
 
 
 ## 把嵌套字典摊平成 [code]a/b[/code] 形式的键。
-static func _flatten_values(source: Dictionary, prefix: String, out: Dictionary) -> void:
+static func _flatten_values(
+	source: Dictionary[String, Variant],
+	prefix: String,
+	out: Dictionary[String, Variant]
+) -> void:
 	for key in source:
 		var path := String(key) if prefix.is_empty() else prefix + "/" + String(key)
 		var value: Variant = source[key]
 		if value is Dictionary:
-			_flatten_values(value, path, out)
+			var nested: Dictionary[String, Variant] = typed(value)
+			_flatten_values(nested, path, out)
 		else:
 			out[path] = value
 
@@ -596,7 +616,8 @@ static func _find_blackboard(root: Node, id: int) -> Blackboard:
 
 
 ## 执行 [code]set_value[/code] 指令，返回是否写入成功。
-static func _command_set_value(root: Node, command: Dictionary) -> Dictionary:
+static func _command_set_value(root: Node, command: Dictionary[String, Variant]
+) -> Dictionary[String, Variant]:
 	var board := _find_blackboard(root, int(command.get("board_id", 0)))
 	if board == null:
 		return {"ok": false, "error": "黑板不存在，可能已被释放"}
@@ -612,7 +633,8 @@ static func _command_set_value(root: Node, command: Dictionary) -> Dictionary:
 
 
 ## 执行 [code]transition[/code] 指令，发起转移并立即结算队列。
-static func _command_transition(root: Node, command: Dictionary) -> Dictionary:
+static func _command_transition(root: Node, command: Dictionary[String, Variant]
+) -> Dictionary[String, Variant]:
 	var target := StringName(String(command.get("target", "")))
 	if target == &"":
 		return {"ok": false, "error": "转移目标不能为空"}
@@ -627,7 +649,8 @@ static func _command_transition(root: Node, command: Dictionary) -> Dictionary:
 
 
 ## 执行 [code]start_machine[/code] 与 [code]stop_machine[/code] 指令。
-static func _command_machine_lifecycle(root: Node, command: Dictionary, op: String) -> Dictionary:
+static func _command_machine_lifecycle(root: Node, command: Dictionary[String, Variant], op: String
+) -> Dictionary[String, Variant]:
 	var node := _search_tree(root, int(command.get("machine_id", 0)))
 	if not node is StateMachine:
 		return {"ok": false, "error": "状态机不存在，可能已被释放"}
@@ -640,7 +663,8 @@ static func _command_machine_lifecycle(root: Node, command: Dictionary, op: Stri
 
 
 ## 执行频率、启用、中断与重启这四类行为树指令。
-static func _command_tree(root: Node, command: Dictionary, op: String) -> Dictionary:
+static func _command_tree(root: Node, command: Dictionary[String, Variant], op: String
+) -> Dictionary[String, Variant]:
 	var node := _search_tree(root, int(command.get("tree_id", 0)))
 	if not node is BehaviorTree:
 		return {"ok": false, "error": "行为树不存在，可能已被释放"}
@@ -658,7 +682,8 @@ static func _command_tree(root: Node, command: Dictionary, op: String) -> Dictio
 
 
 ## 执行 [code]set_paused[/code] 指令，只冻结状态机或行为树。
-static func _command_set_paused(root: Node, command: Dictionary) -> Dictionary:
+static func _command_set_paused(root: Node, command: Dictionary[String, Variant]
+) -> Dictionary[String, Variant]:
 	var node := _search_tree(root, int(command.get("instance_id", 0)))
 	if node == null:
 		return {"ok": false, "error": "目标实例不存在，可能已被释放"}
@@ -674,7 +699,8 @@ static func _command_set_paused(root: Node, command: Dictionary) -> Dictionary:
 
 
 ## 执行 [code]step[/code] 指令，绕过暂停推进一帧。
-static func _command_step(root: Node, command: Dictionary) -> Dictionary:
+static func _command_step(root: Node, command: Dictionary[String, Variant]
+) -> Dictionary[String, Variant]:
 	var node := _search_tree(root, int(command.get("instance_id", 0)))
 	if node == null:
 		return {"ok": false, "error": "目标实例不存在，可能已被释放"}
@@ -696,7 +722,8 @@ static func _command_step(root: Node, command: Dictionary) -> Dictionary:
 
 
 ## 执行 [code]eval[/code] 指令，在实例上下文里求值表达式。
-static func _command_eval(root: Node, command: Dictionary) -> Dictionary:
+static func _command_eval(root: Node, command: Dictionary[String, Variant]
+) -> Dictionary[String, Variant]:
 	var node := _search_tree(root, int(command.get("instance_id", 0)))
 	if node == null:
 		return {"ok": false, "error": "目标实例不存在，可能已被释放"}
@@ -730,7 +757,7 @@ static func _eval_variables() -> PackedStringArray:
 
 
 ## 按变量名顺序准备求值所需的实参。
-static func _eval_inputs(node: Node) -> Array:
+static func _eval_inputs(node: Node) -> Array[Variant]:
 	var tree: BehaviorTree = node as BehaviorTree
 	var machine: StateMachine = node as StateMachine
 	var actor: Node = tree.actor if tree != null else null
@@ -798,27 +825,34 @@ static func _matches(pattern: String, path: String) -> bool:
 
 
 ## 记录一帧紧凑快照，供时间线回放使用。
-func _record_frame(snapshot: Dictionary) -> void:
+func _record_frame(snapshot: Dictionary[String, Variant]) -> void:
 	# 只留回放要用的最小信息：激活路径、运行节点与根状态。
-	var frame := {"time": Time.get_ticks_msec(), "machines": {}, "trees": {}}
+	var machines: Dictionary[String, String] = {}
+	var trees: Dictionary[String, Variant] = {}
 	for item in snapshot.get("instances", []):
-		var instance: Dictionary = item
+		var instance: Dictionary[String, Variant] = typed(item)
 		var key := str(instance.get("id", 0))
 		if String(instance.get("kind", "")) == "machine":
-			frame["machines"][key] = String(instance.get("active_path", ""))
+			machines[key] = String(instance.get("active_path", ""))
 			continue
-		var tree_data: Dictionary = instance.get("tree", {})
-		frame["trees"][key] = {
+		var tree_data: Dictionary[String, Variant] = typed(instance.get("tree", {}))
+		var record: Dictionary[String, Variant] = {
 			"status": int(instance.get("last_status", -1)),
 			"running": _running_path(tree_data),
 		}
+		trees[key] = record
+	var frame: Dictionary[String, Variant] = {
+		"time": Time.get_ticks_msec(),
+		"machines": machines,
+		"trees": trees,
+	}
 	if _frames.size() >= MAX_FRAMES:
 		_frames.remove_at(0)
 	_frames.append(frame)
 
 
 ## 在一棵行为树里找当前运行节点的路径。
-static func _running_path(node: Dictionary) -> String:
+static func _running_path(node: Dictionary[String, Variant]) -> String:
 	if node.is_empty():
 		return ""
 	if bool(node.get("running", false)):
@@ -828,3 +862,24 @@ static func _running_path(node: Dictionary) -> String:
 		if not found.is_empty():
 			return found
 	return ""
+
+
+## 把经调试通道传来、丢掉元素类型的值深转换成带类型的容器。[br]
+## 字典统一转成 [code]Dictionary[String, Variant][/code]，[br]
+## 元素为字典的数组转成 [code]Array[Dictionary][/code]，其余数组原样返回。
+static func typed(value: Variant) -> Variant:
+	if value is Dictionary:
+		var result: Dictionary[String, Variant] = {}
+		for key in value:
+			result[String(key)] = typed(value[key])
+		return result
+	if value is Array:
+		var items: Array[Dictionary] = []
+		if value.is_empty():
+			return items
+		if value[0] is Dictionary:
+			for entry in value:
+				var converted: Dictionary[String, Variant] = typed(entry)
+				items.append(converted)
+			return items
+	return value
